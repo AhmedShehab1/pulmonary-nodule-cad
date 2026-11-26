@@ -1,0 +1,33 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data, caches, and medical imaging volumes
+/data/
+/data-unversioned/
+/cache/
+*.mhd
+*.raw
+
+# Checkpoints and logs
+/checkpoints/
+/runs/
+
+# OS and environment files
+.DS_Store
+.env
