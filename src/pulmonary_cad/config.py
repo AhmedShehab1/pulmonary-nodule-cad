@@ -8,13 +8,13 @@ import os
 def get_luna_data_dir() -> str:
     """Resolve the root directory containing LUNA16 CSVs and subset folders.
 
-    Checks the ``LUNA_DATA_DIR`` environment variable first. Otherwise uses the
-    Google Drive mount path when running on Colab with Drive mounted, or falls
-    back to the local data directory.
+    Checks the ``LUNA_DATA_DIR`` environment variable first. Otherwise uses
+    Colab's local ``/content/luna16`` directory when ``/content`` exists, or
+    falls back to the local data directory.
     """
     default_dir = (
-        "/content/drive/MyDrive/<YOUR_LUNA_FOLDER>"
-        if os.path.exists("/content/drive")
+        "/content/luna16"
+        if os.path.exists("/content")
         else "data-unversioned/part2/luna"
     )
     return os.environ.get("LUNA_DATA_DIR", default_dir)

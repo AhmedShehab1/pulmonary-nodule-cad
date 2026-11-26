@@ -143,6 +143,16 @@ def test_config_env_var_overrides(monkeypatch):
     assert config.get_luna_cache_dir() == "/tmp/custom_luna_cache"
 
 
+def test_config_colab_defaults(monkeypatch):
+    """Colab defaults resolve to /content/luna16 and /content/cache when /content exists."""
+    monkeypatch.delenv("LUNA_DATA_DIR", raising=False)
+    monkeypatch.delenv("LUNA_CACHE_DIR", raising=False)
+    monkeypatch.setattr(config.os.path, "exists", lambda p: p == "/content")
+
+    assert config.get_luna_data_dir() == "/content/luna16"
+    assert config.get_luna_cache_dir() == "/content/cache"
+
+
 def test_ct_missing_scan_raises_file_not_found(tmp_path):
     """Instantiating Ct for a non-existent UID raises an informative FileNotFoundError."""
     with pytest.raises(FileNotFoundError, match="missing_uid"):

@@ -4,7 +4,7 @@
 
 ## Current Capabilities (Data Pipeline)
 
-- **Environment-aware configuration (`pulmonary_cad.config`)**: Resolves `LUNA_DATA_DIR` and `LUNA_CACHE_DIR` automatically for local workstations or Google Colab (Drive storage + local SSD cache), with environment variable overrides.
+- **Environment-aware configuration (`pulmonary_cad.config`)**: Resolves `LUNA_DATA_DIR` and `LUNA_CACHE_DIR` automatically for local workstations or Google Colab (`/content/luna16` and `/content/cache` on fast local SSD), with environment variable overrides.
 - **Patient-to-voxel coordinate geometry (`pulmonary_cad.data.coordinates`)**: Bidirectional transforms (`xyz2irc` and `irc2xyz`) accounting for CT scan origin, anisotropic voxel spacing, and 3D direction cosine matrices.
 - **CT volume loading & Hounsfield Unit normalization (`pulmonary_cad.data.ct`)**: Loads `.mhd`/`.raw` scans across LUNA16 `subset0`–`subset9` via SimpleITK, clips intensities to `[-1000, 1000]` HU, and extracts 3D candidate patches with boundary clamping.
 - **Persistent compressed patch caching & PyTorch Dataset (`pulmonary_cad.data.cache`, `pulmonary_cad.data.datasets`)**: Sharded `diskcache.FanoutCache` with gzip binary compression (`GzipDisk`), LUNA16 CSV annotation matching (`getCandidateInfoList`), and `LunaDataset` returning `(1, 32, 48, 48)` float32 candidate tensors.
@@ -69,4 +69,5 @@ pulmonary-nodule-cad/
 
 1. Open [notebooks/01_data_exploration.ipynb](notebooks/01_data_exploration.ipynb) in Google Colab.
 2. Run Cell 1 to mount Google Drive, clone/pull this repository into `/content/pulmonary-nodule-cad`, install `SimpleITK` and `diskcache`, and install `pulmonary-cad` in editable mode.
-3. Uncomment and set `os.environ["LUNA_DATA_DIR"]` in Cell 2 to match your Drive LUNA16 directory (extracted `subset*` folders + `annotations.csv` and `candidates.csv`), then run the remaining cells to inspect positive nodules and render orthogonal CT slices.
+3. Run the staging cell to copy `annotations.csv` / `candidates.csv` and unzip the desired `subset*.zip` archives from `/content/drive/MyDrive/luna16` onto Colab's local SSD (`/content/luna16`), with caching directed to `/content/cache`.
+4. Run the remaining cells to verify the extracted `.mhd` scan count, index candidates, and render orthogonal CT slices.
