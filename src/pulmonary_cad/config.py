@@ -53,4 +53,3 @@ def get_runs_dir() -> Path:
 
 LUNA_DATA_DIR: str = get_luna_data_dir()
 LUNA_CACHE_DIR: str = get_luna_cache_dir()
-LUNA_RUNS_DIR: Path = get_runs_dir()

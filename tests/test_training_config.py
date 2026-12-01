@@ -74,9 +74,10 @@ def test_get_runs_dir_colab_drive_fallback(monkeypatch):
 
 
 def test_package_exports_runs_dir_helpers():
-    """Top-level package re-exports get_runs_dir and LUNA_RUNS_DIR."""
+    """Top-level package re-exports get_runs_dir without eager LUNA_RUNS_DIR binding."""
     assert pulmonary_cad.get_runs_dir is config.get_runs_dir
-    assert isinstance(pulmonary_cad.LUNA_RUNS_DIR, Path)
+    assert not hasattr(config, "LUNA_RUNS_DIR")
+    assert not hasattr(pulmonary_cad, "LUNA_RUNS_DIR")
 
 
 def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch):
@@ -260,11 +261,13 @@ def test_importing_training_and_logging_does_not_attach_handlers(isolated_packag
 
 
 def test_module_cli_invocation_logs_under_package_logger(tmp_path):
-    """Running python -m pulmonary_cad.training.classifier emits formatted package logs."""
+    """Running python -m pulmonary_cad.training.classifier emits logs without runpy warnings."""
     runs_dir = tmp_path / "subprocess_runs"
     result = subprocess.run(
         [
             sys.executable,
+            "-W",
+            "error::RuntimeWarning:runpy",
             "-m",
             "pulmonary_cad.training.classifier",
             "--comment",
