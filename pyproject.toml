@@ -21,6 +21,9 @@ dev = [
     "pytest>=7.4",
 ]
 
+[project.scripts]
+pulmonary-cad-train = "pulmonary_cad.training.classifier:cli"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
