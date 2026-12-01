@@ -1,8 +1,9 @@
-"""Environment-aware path configuration for LUNA16 CT data and disk caching."""
+"""Environment-aware path configuration for LUNA16 CT data, caching, and run outputs."""
 
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 
 def get_luna_data_dir() -> str:
@@ -35,5 +36,21 @@ def get_luna_cache_dir() -> str:
     return os.environ.get("LUNA_CACHE_DIR", default_dir)
 
 
+def get_runs_dir() -> Path:
+    """Resolve the base directory used for training run logs and checkpoints.
+
+    Checks the ``LUNA_RUNS_DIR`` environment variable first. Otherwise uses
+    Google Drive at ``/content/drive/MyDrive/luna16_runs`` when mounted on
+    Colab, or falls back to ``./runs`` locally.
+    """
+    env_dir = os.environ.get("LUNA_RUNS_DIR")
+    if env_dir:
+        return Path(env_dir).expanduser()
+    if os.path.exists("/content/drive/MyDrive"):
+        return Path("/content/drive/MyDrive/luna16_runs")
+    return Path("./runs")
+
+
 LUNA_DATA_DIR: str = get_luna_data_dir()
 LUNA_CACHE_DIR: str = get_luna_cache_dir()
+LUNA_RUNS_DIR: Path = get_runs_dir()
