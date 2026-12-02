@@ -6,15 +6,49 @@ import torch
 from torch import nn
 
 
+def _is_valid_int(value: object) -> bool:
+    """Return True when ``value`` is an ``int`` and not a ``bool``."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _validate_positive_int(value: int, name: str) -> None:
+    """Raise ``ValueError`` if ``value`` is not a strictly positive integer."""
+    if not _is_valid_int(value) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+
+
+def _is_valid_spatial_dim(dim: object, divisor: int) -> bool:
+    """Return True when ``dim`` is a positive integer divisible by ``divisor``."""
+    if not _is_valid_int(dim):
+        return False
+    return dim > 0 and dim % divisor == 0
+
+
+def _validate_input_shape(
+    input_shape: tuple[int, int, int],
+    divisor: int = 16,
+) -> tuple[int, int, int]:
+    """Validate and return a 3D spatial shape compatible with the downsampling stages."""
+    if len(input_shape) != 3:
+        raise ValueError(
+            f"input_shape must be a 3-tuple of positive integers divisible by {divisor}, "
+            f"got {input_shape!r}"
+        )
+    if not all(_is_valid_spatial_dim(dim, divisor) for dim in input_shape):
+        raise ValueError(
+            f"input_shape must be a 3-tuple of positive integers divisible by {divisor}, "
+            f"got {input_shape!r}"
+        )
+    return tuple(input_shape)
+
+
 class Conv3dBlock(nn.Module):
     """Two 3x3x3 convolutional layers with ReLU activations followed by 2x2x2 max pooling."""
 
     def __init__(self, in_channels: int, conv_channels: int) -> None:
         super().__init__()
-        if isinstance(in_channels, bool) or not isinstance(in_channels, int) or in_channels <= 0:
-            raise ValueError(f"in_channels must be a positive integer, got {in_channels!r}")
-        if isinstance(conv_channels, bool) or not isinstance(conv_channels, int) or conv_channels <= 0:
-            raise ValueError(f"conv_channels must be a positive integer, got {conv_channels!r}")
+        _validate_positive_int(in_channels, "in_channels")
+        _validate_positive_int(conv_channels, "conv_channels")
 
         self.conv1 = nn.Conv3d(in_channels, conv_channels, kernel_size=3, padding=1, bias=True)
         self.relu1 = nn.ReLU(inplace=True)
@@ -45,20 +79,12 @@ class NoduleClassifier3D(nn.Module):
         input_shape: tuple[int, int, int] = (32, 48, 48),
     ) -> None:
         super().__init__()
-        if isinstance(in_channels, bool) or not isinstance(in_channels, int) or in_channels <= 0:
-            raise ValueError(f"in_channels must be a positive integer, got {in_channels!r}")
-        if isinstance(conv_channels, bool) or not isinstance(conv_channels, int) or conv_channels <= 0:
-            raise ValueError(f"conv_channels must be a positive integer, got {conv_channels!r}")
-        if len(input_shape) != 3 or not all(
-            not isinstance(dim, bool) and isinstance(dim, int) and dim > 0 and dim % 16 == 0
-            for dim in input_shape
-        ):
-            raise ValueError(
-                "input_shape must be a 3-tuple of positive integers divisible by 16, "
-                f"got {input_shape!r}"
-            )
-
-        self.input_shape: tuple[int, int, int] = tuple(input_shape)
+        _validate_positive_int(in_channels, "in_channels")
+        _validate_positive_int(conv_channels, "conv_channels")
+        self.input_shape: tuple[int, int, int] = _validate_input_shape(
+            input_shape,
+            divisor=16,
+        )
 
         self.tail_batchnorm = nn.BatchNorm3d(in_channels)
         self.backbone = nn.Sequential(

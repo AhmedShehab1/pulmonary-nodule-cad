@@ -11,6 +11,28 @@ from typing import Sequence
 from pulmonary_cad.config import get_runs_dir
 
 
+def _validate_positive_int(value: int, name: str) -> None:
+    """Raise ``ValueError`` when an integer parameter is not strictly positive."""
+    if value <= 0:
+        raise ValueError(f"{name} must be positive, got {value}")
+
+
+def _validate_non_negative_int(value: int, name: str) -> None:
+    """Raise ``ValueError`` when an integer parameter is negative."""
+    if value < 0:
+        raise ValueError(f"{name} must be non-negative, got {value}")
+
+
+def _validate_optimizer_params(lr: float, momentum: float) -> None:
+    """Validate finite learning rate and momentum bounds."""
+    if not math.isfinite(lr) or lr <= 0:
+        raise ValueError(f"lr must be finite and positive, got {lr}")
+    if not math.isfinite(momentum) or not (0.0 <= momentum < 1.0):
+        raise ValueError(
+            f"momentum must be finite and in [0.0, 1.0), got {momentum}"
+        )
+
+
 @dataclass
 class TrainingConfig:
     """Configuration parameters for pulmonary nodule classifier training.
@@ -53,24 +75,11 @@ class TrainingConfig:
     use_amp: bool = True
 
     def __post_init__(self) -> None:
-        if self.epochs <= 0:
-            raise ValueError(f"epochs must be positive, got {self.epochs}")
-        if self.batch_size <= 0:
-            raise ValueError(f"batch_size must be positive, got {self.batch_size}")
-        if self.num_workers < 0:
-            raise ValueError(f"num_workers must be non-negative, got {self.num_workers}")
-        if not math.isfinite(self.lr) or self.lr <= 0:
-            raise ValueError(f"lr must be finite and positive, got {self.lr}")
-        if not math.isfinite(self.momentum) or not (0.0 <= self.momentum < 1.0):
-            raise ValueError(
-                f"momentum must be finite and in [0.0, 1.0), got {self.momentum}"
-            )
-        if self.val_stride < 0:
-            raise ValueError(f"val_stride must be non-negative, got {self.val_stride}")
-        if self.conv_channels <= 0:
-            raise ValueError(
-                f"conv_channels must be positive, got {self.conv_channels}"
-            )
+        for name in ("epochs", "batch_size", "conv_channels"):
+            _validate_positive_int(getattr(self, name), name)
+        for name in ("num_workers", "val_stride"):
+            _validate_non_negative_int(getattr(self, name), name)
+        _validate_optimizer_params(self.lr, self.momentum)
 
         self.runs_dir = (
             get_runs_dir() if self.runs_dir is None else Path(self.runs_dir).expanduser()
