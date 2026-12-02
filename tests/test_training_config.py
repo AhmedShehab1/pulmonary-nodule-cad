@@ -10,11 +10,14 @@ import sys
 from pathlib import Path
 
 import pytest
+import torch
+from torch.utils.data import DataLoader, RandomSampler, SequentialSampler, TensorDataset
 
 import pulmonary_cad
 import pulmonary_cad.config as config
 import pulmonary_cad.training.classifier as classifier_mod
 import pulmonary_cad.utils.logging as logging_mod
+from pulmonary_cad.models import NoduleClassifier3D
 from pulmonary_cad.training import NoduleClassifierTrainer, TrainingConfig, main
 from pulmonary_cad.utils import configure_logging
 from pulmonary_cad.utils.logging import PACKAGE_LOGGER_NAME
@@ -89,9 +92,17 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
     assert default_cfg.epochs == 1
     assert default_cfg.batch_size == 32
     assert default_cfg.num_workers == 2
+    assert default_cfg.lr == 0.001
+    assert default_cfg.momentum == 0.99
+    assert default_cfg.val_stride == 10
+    assert default_cfg.conv_channels == 8
     assert default_cfg.comment == "baseline"
     assert default_cfg.runs_dir == env_runs
     assert default_cfg.use_amp is True
+
+    boundary_cfg = TrainingConfig(momentum=0.0, val_stride=0)
+    assert boundary_cfg.momentum == 0.0
+    assert boundary_cfg.val_stride == 0
 
     explicit_str_dir = str(tmp_path / "explicit_runs")
     coerced_cfg = TrainingConfig(runs_dir=explicit_str_dir)  # type: ignore[arg-type]
@@ -107,10 +118,21 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
         {"batch_size": 0},
         {"batch_size": -4},
         {"num_workers": -1},
+        {"lr": 0.0},
+        {"lr": -0.01},
+        {"lr": float("nan")},
+        {"lr": float("inf")},
+        {"momentum": -0.1},
+        {"momentum": 1.0},
+        {"momentum": 1.5},
+        {"momentum": float("nan")},
+        {"val_stride": -1},
+        {"conv_channels": 0},
+        {"conv_channels": -4},
     ],
 )
 def test_training_config_rejects_invalid_values(kwargs):
-    """Non-positive epochs/batch_size and negative num_workers raise ValueError."""
+    """Invalid training, optimizer, dataset, or model hyperparameters raise ValueError."""
     with pytest.raises(ValueError):
         TrainingConfig(**kwargs)
 
@@ -127,11 +149,28 @@ def test_training_config_from_cli_parity(tmp_path, monkeypatch):
             "16",
             "--num-workers",
             "2",
+            "--lr",
+            "0.005",
+            "--momentum",
+            "0.9",
+            "--val-stride",
+            "5",
+            "--conv-channels",
+            "16",
             "--comment",
             "exp1",
         ]
     )
-    direct_cfg = TrainingConfig(epochs=3, batch_size=16, num_workers=2, comment="exp1")
+    direct_cfg = TrainingConfig(
+        epochs=3,
+        batch_size=16,
+        num_workers=2,
+        lr=0.005,
+        momentum=0.9,
+        val_stride=5,
+        conv_channels=16,
+        comment="exp1",
+    )
 
     assert cli_cfg == direct_cfg
 
@@ -174,6 +213,10 @@ def test_training_cli_help_exits_cleanly(capsys):
         "--epochs",
         "--batch-size",
         "--num-workers",
+        "--lr",
+        "--momentum",
+        "--val-stride",
+        "--conv-channels",
         "--comment",
         "--runs-dir",
         "--use-amp",
@@ -296,3 +339,81 @@ def test_cli_wrapper_returns_zero_exit_code(tmp_path, isolated_package_logger):
 
     assert exit_code == 0
     assert not runs_dir.exists()
+
+
+def test_trainer_wires_model_and_optimizer(tmp_path):
+    """Trainer binds NoduleClassifier3D and SGD with matching parameters and hyperparameters."""
+    cfg = TrainingConfig(
+        batch_size=8,
+        num_workers=0,
+        lr=0.0025,
+        momentum=0.95,
+        conv_channels=4,
+        runs_dir=tmp_path,
+    )
+    trainer = classifier_mod.NoduleClassifierTrainer(cfg, device=torch.device("cpu"))
+
+    assert trainer.device == torch.device("cpu")
+    assert isinstance(trainer.model, NoduleClassifier3D)
+    assert trainer.model.backbone[0].conv1.out_channels == 4
+    assert all(p.device.type == "cpu" for p in trainer.model.parameters())
+
+    assert isinstance(trainer.optimizer, torch.optim.SGD)
+    assert len(trainer.optimizer.param_groups) == 1
+    group = trainer.optimizer.param_groups[0]
+    assert group["lr"] == pytest.approx(0.0025)
+    assert group["momentum"] == pytest.approx(0.95)
+    assert [id(p) for p in group["params"]] == [
+        id(p) for p in trainer.model.parameters()
+    ]
+
+
+def test_trainer_dataloader_factories_are_lazy_and_configured(tmp_path, monkeypatch):
+    """Train and validation DataLoaders are lazily built with expected samplers and flags."""
+    dataset_calls: list[dict] = []
+
+    def fake_luna_dataset(*, val_stride: int = 0, isValSet_bool: bool | None = None):
+        dataset_calls.append({"val_stride": val_stride, "isValSet_bool": isValSet_bool})
+        return TensorDataset(torch.randn(6, 1, 32, 48, 48), torch.zeros(6, 2, dtype=torch.long))
+
+    monkeypatch.setattr(classifier_mod, "LunaDataset", fake_luna_dataset)
+
+    cfg = TrainingConfig(
+        batch_size=2,
+        num_workers=0,
+        val_stride=5,
+        runs_dir=tmp_path,
+    )
+    trainer = classifier_mod.NoduleClassifierTrainer(cfg, device=torch.device("cpu"))
+    assert dataset_calls == []
+
+    train_dl = trainer.init_train_dataloader()
+    val_dl = trainer.init_val_dataloader()
+
+    assert dataset_calls == [
+        {"val_stride": 5, "isValSet_bool": False},
+        {"val_stride": 5, "isValSet_bool": True},
+    ]
+    assert isinstance(train_dl, DataLoader)
+    assert isinstance(val_dl, DataLoader)
+    assert isinstance(train_dl.sampler, RandomSampler)
+    assert isinstance(val_dl.sampler, SequentialSampler)
+    assert train_dl.batch_size == 2
+    assert val_dl.batch_size == 2
+    assert train_dl.pin_memory is False
+    assert val_dl.pin_memory is False
+    assert train_dl.persistent_workers is False
+    assert val_dl.persistent_workers is False
+
+    # Verify persistent_workers and pin_memory wiring without spawning worker processes.
+    trainer.config.num_workers = 2
+    trainer.device = torch.device("cuda")
+    cuda_train_dl = trainer.init_train_dataloader()
+    cuda_val_dl = trainer.init_val_dataloader()
+
+    assert cuda_train_dl.num_workers == 2
+    assert cuda_val_dl.num_workers == 2
+    assert cuda_train_dl.pin_memory is True
+    assert cuda_val_dl.pin_memory is True
+    assert cuda_train_dl.persistent_workers is True
+    assert cuda_val_dl.persistent_workers is True
