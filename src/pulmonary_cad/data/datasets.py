@@ -8,6 +8,7 @@ import functools
 import glob
 import logging
 import os
+import random
 from collections import defaultdict, namedtuple
 from typing import Sequence
 
@@ -143,6 +144,22 @@ def getCtRawCandidate(
     return fn(series_uid, tuple(center_xyz), tuple(width_irc))
 
 
+def _sort_candidates(candidates: list[CandidateInfoTuple], sortby_str: str) -> None:
+    """Sort or shuffle ``candidates`` in-place according to ``sortby_str``."""
+    if sortby_str == "label_and_size":
+        return
+    if sortby_str == "series_uid":
+        candidates.sort(key=lambda x: (x.series_uid, x.center_xyz))
+        return
+    if sortby_str == "random":
+        random.shuffle(candidates)
+        return
+    raise ValueError(
+        f"Unknown sortby_str: {sortby_str!r}; expected 'label_and_size', "
+        "'series_uid', or 'random'."
+    )
+
+
 class LunaDataset(Dataset):
     """PyTorch ``Dataset`` yielding cropped 3D CT candidate tensors and labels."""
 
@@ -151,6 +168,7 @@ class LunaDataset(Dataset):
         val_stride: int = 0,
         isValSet_bool: bool | None = None,
         series_uid: str | None = None,
+        sortby_str: str = "label_and_size",
     ) -> None:
         self.candidateInfo_list = copy.copy(getCandidateInfoList())
 
@@ -166,6 +184,8 @@ class LunaDataset(Dataset):
         elif val_stride > 0:
             del self.candidateInfo_list[::val_stride]
             assert self.candidateInfo_list
+
+        _sort_candidates(self.candidateInfo_list, sortby_str)
 
         log.info(
             "%r: %d %s samples",
