@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import SimpleITK as sitk
 import torch
 from torch.utils.data import DataLoader, RandomSampler, SequentialSampler, TensorDataset
 
@@ -243,10 +245,54 @@ def test_trainer_instantiation_sets_run_dir_without_mkdir(tmp_path):
     assert not trainer.run_dir.exists()
 
 
+def _write_synthetic_luna_dataset(data_dir: Path) -> None:
+    """Create a minimal on-disk LUNA16 scan and CSV fixture for subprocess CLI tests."""
+    subset_dir = data_dir / "subset0"
+    subset_dir.mkdir(parents=True, exist_ok=True)
+    series_uid = "synth_uid_001"
+
+    img = sitk.Image([48, 48, 32], sitk.sitkInt16)
+    img.SetOrigin((0.0, 0.0, 0.0))
+    img.SetSpacing((1.0, 1.0, 1.0))
+    sitk.WriteImage(img, str(subset_dir / f"{series_uid}.mhd"))
+
+    (data_dir / "annotations.csv").write_text(
+        "\n".join(
+            [
+                "seriesuid,coordX,coordY,coordZ,diameter_mm",
+                f"{series_uid},24.0,24.0,16.0,6.0",
+                f"{series_uid},20.0,20.0,16.0,5.0",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (data_dir / "candidates.csv").write_text(
+        "\n".join(
+            [
+                "seriesuid,coordX,coordY,coordZ,class",
+                f"{series_uid},24.0,24.0,16.0,1",
+                f"{series_uid},20.0,20.0,16.0,1",
+                f"{series_uid},22.0,22.0,16.0,0",
+                f"{series_uid},18.0,18.0,16.0,0",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
 def test_main_executes_with_explicit_argv_and_no_dir_creation(
-    tmp_path, isolated_package_logger
+    tmp_path, monkeypatch, isolated_package_logger
 ):
-    """CLI main() configures logging, builds trainer, and does not create run_dir."""
+    """CLI main() configures logging, invokes train(), and does not create run_dir."""
+    train_calls: list[NoduleClassifierTrainer] = []
+
+    def fake_train(self):
+        train_calls.append(self)
+        return []
+
+    monkeypatch.setattr(NoduleClassifierTrainer, "train", fake_train)
     runs_dir = tmp_path / "main_runs"
     trainer = main(
         [
@@ -264,6 +310,8 @@ def test_main_executes_with_explicit_argv_and_no_dir_creation(
         ]
     )
 
+    assert len(train_calls) == 1
+    assert train_calls[0] is trainer
     assert isinstance(trainer, NoduleClassifierTrainer)
     assert trainer.config == TrainingConfig(
         epochs=2,
@@ -304,8 +352,17 @@ def test_importing_training_and_logging_does_not_attach_handlers(isolated_packag
 
 
 def test_module_cli_invocation_logs_under_package_logger(tmp_path):
-    """Running python -m pulmonary_cad.training.classifier emits logs without runpy warnings."""
+    """Running python -m pulmonary_cad.training.classifier runs training without runpy warnings."""
+    data_dir = tmp_path / "data"
+    cache_dir = tmp_path / "cache"
     runs_dir = tmp_path / "subprocess_runs"
+    _write_synthetic_luna_dataset(data_dir)
+
+    env = {
+        **os.environ,
+        "LUNA_DATA_DIR": str(data_dir),
+        "LUNA_CACHE_DIR": str(cache_dir),
+    }
     result = subprocess.run(
         [
             sys.executable,
@@ -313,25 +370,41 @@ def test_module_cli_invocation_logs_under_package_logger(tmp_path):
             "error::RuntimeWarning:runpy",
             "-m",
             "pulmonary_cad.training.classifier",
+            "--epochs",
+            "1",
+            "--batch-size",
+            "2",
+            "--num-workers",
+            "0",
+            "--val-stride",
+            "2",
+            "--conv-channels",
+            "4",
             "--comment",
             "mod_smoke",
             "--runs-dir",
             str(runs_dir),
+            "--no-use-amp",
         ],
         capture_output=True,
         text=True,
+        env=env,
         check=True,
     )
 
     combined = result.stdout + result.stderr
     assert "pulmonary_cad.training.classifier" in combined
     assert "Initialized NoduleClassifierTrainer" in combined
-    assert "Dry-run ready" in combined
+    assert "E1 trn" in combined
+    assert "E1 val" in combined
     assert not runs_dir.exists()
 
 
-def test_cli_wrapper_returns_zero_exit_code(tmp_path, isolated_package_logger):
+def test_cli_wrapper_returns_zero_exit_code(
+    tmp_path, monkeypatch, isolated_package_logger
+):
     """Console entry point wrapper returns 0 without creating run directories."""
+    monkeypatch.setattr(classifier_mod.NoduleClassifierTrainer, "train", lambda _self: [])
     runs_dir = tmp_path / "cli_wrapper_runs"
     exit_code = classifier_mod.cli(
         ["--comment", "wrapper_smoke", "--runs-dir", str(runs_dir)]
