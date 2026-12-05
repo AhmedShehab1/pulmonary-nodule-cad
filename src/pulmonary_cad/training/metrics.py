@@ -22,6 +22,10 @@ class EpochMetrics:
     neg_count: int
     pos_correct: int
     pos_count: int
+    precision: float = math.nan
+    recall: float = math.nan
+    f1: float = math.nan
+    auc: float = math.nan
 
     def to_scalar_dict(self, *, omit_nan: bool = False) -> dict[str, float]:
         """Return scalar metrics keyed by hierarchical tag names."""
@@ -32,6 +36,10 @@ class EpochMetrics:
             "correct/all": self.correct_all,
             "correct/neg": self.correct_neg,
             "correct/pos": self.correct_pos,
+            "pr/precision": self.precision,
+            "pr/recall": self.recall,
+            "pr/f1": self.f1,
+            "roc/auc": self.auc,
         }
         if omit_nan:
             return {k: v for k, v in scalars.items() if not math.isnan(v)}
@@ -93,13 +101,70 @@ def _compute_class_metrics(
     return float(losses[mask].mean().item()), float(correct / count * 100.0)
 
 
+def _safe_ratio(numerator: float, denominator: float) -> float:
+    """Return ``numerator / denominator``, or ``math.nan`` when the denominator is zero."""
+    if denominator == 0:
+        return math.nan
+    return float(numerator / denominator)
+
+
+def _compute_pr_metrics(
+    true_pos: int,
+    false_pos: int,
+    pos_count: int,
+) -> tuple[float, float, float]:
+    """Compute positive-class precision, recall, and F1 with zero-count guards.
+
+    Precision is NaN when nothing is predicted positive; recall and F1 are NaN
+    when there are no positive labels. F1 uses ``2TP / (2TP + FP + FN)`` so a
+    model that predicts no positives scores ``0.0`` rather than NaN.
+    """
+    precision = _safe_ratio(true_pos, true_pos + false_pos)
+    if pos_count == 0:
+        return precision, math.nan, math.nan
+    false_neg = pos_count - true_pos
+    recall = _safe_ratio(true_pos, pos_count)
+    f1 = _safe_ratio(2 * true_pos, 2 * true_pos + false_pos + false_neg)
+    return precision, recall, f1
+
+
+def _average_ranks(values: torch.Tensor) -> torch.Tensor:
+    """Return 1-based float64 ranks of ``values`` with ties given their mean rank."""
+    sorted_values, order = torch.sort(values)
+    _, inverse, counts = torch.unique_consecutive(
+        sorted_values, return_inverse=True, return_counts=True
+    )
+    ends = torch.cumsum(counts, dim=0).to(torch.float64)
+    starts = ends - counts.to(torch.float64) + 1.0
+    ranks = torch.empty(values.shape, dtype=torch.float64)
+    ranks[order] = ((starts + ends) / 2.0)[inverse]
+    return ranks
+
+
+def _compute_roc_auc(
+    pos_label_mask: torch.Tensor,
+    pos_probs: torch.Tensor,
+    pos_count: int,
+    neg_count: int,
+) -> float:
+    """Compute ROC-AUC via the tie-aware Mann-Whitney U statistic.
+
+    Returns ``math.nan`` when either class is absent.
+    """
+    if pos_count == 0 or neg_count == 0:
+        return math.nan
+    pos_rank_sum = float(_average_ranks(pos_probs)[pos_label_mask].sum().item())
+    u_stat = pos_rank_sum - pos_count * (pos_count + 1) / 2.0
+    return u_stat / (pos_count * neg_count)
+
+
 def compute_classification_metrics(
     labels: torch.Tensor,
     pos_probs: torch.Tensor,
     losses: torch.Tensor,
     threshold: float = 0.5,
 ) -> EpochMetrics:
-    """Compute overall and per-class loss and accuracy from 1D epoch tensors.
+    """Compute loss, accuracy, precision, recall, F1, and ROC-AUC from 1D epoch tensors.
 
     Parameters
     ----------
@@ -117,8 +182,11 @@ def compute_classification_metrics(
     Returns
     -------
     EpochMetrics
-        Aggregated losses, accuracies (0-100 scale), and per-class counts. When
-        either class has zero samples, its loss and accuracy are ``math.nan``.
+        Aggregated losses, accuracies (0-100 scale), per-class counts, and
+        positive-class precision, recall, F1, and ROC-AUC (0-1 scale). When
+        either class has zero samples, its loss and accuracy are ``math.nan``;
+        see :func:`_compute_pr_metrics` and :func:`_compute_roc_auc` for the
+        NaN rules of the ranking metrics.
     """
     labels_f, probs_f, losses_f = _validate_metric_inputs(
         labels, pos_probs, losses, threshold
@@ -143,6 +211,12 @@ def compute_classification_metrics(
     loss_pos, correct_pos = _compute_class_metrics(
         pos_label_mask, losses_f, pos_correct, pos_count
     )
+    precision, recall, f1 = _compute_pr_metrics(
+        true_pos=pos_correct,
+        false_pos=neg_count - neg_correct,
+        pos_count=pos_count,
+    )
+    auc = _compute_roc_auc(pos_label_mask, probs_f, pos_count, neg_count)
 
     return EpochMetrics(
         loss_all=loss_all,
@@ -155,6 +229,10 @@ def compute_classification_metrics(
         neg_count=neg_count,
         pos_correct=pos_correct,
         pos_count=pos_count,
+        precision=precision,
+        recall=recall,
+        f1=f1,
+        auc=auc,
     )
 
 
@@ -180,12 +258,24 @@ def _format_metric_line(
     return f"{base} ({counts[0]} of {counts[1]})"
 
 
+def _format_ranking_line(prefix: str, metrics: EpochMetrics) -> str:
+    """Format precision, recall, F1, and ROC-AUC on a single log line."""
+    fields = (
+        ("precision", metrics.precision),
+        ("recall", metrics.recall),
+        ("f1", metrics.f1),
+        ("auc", metrics.auc),
+    )
+    body = ", ".join(f"{_format_float(value, '.4f'):>6} {name}" for name, value in fields)
+    return f"{prefix} {body}"
+
+
 def format_metrics_lines(
     epoch: int,
     split: str,
     metrics: EpochMetrics,
-) -> tuple[str, str, str]:
-    """Return formatted summary lines for overall, negative, and positive splits."""
+) -> tuple[str, str, str, str]:
+    """Return summary lines for overall, negative, positive, and ranking metrics."""
     return (
         _format_metric_line(
             f"E{epoch} {split:8}",
@@ -204,4 +294,5 @@ def format_metrics_lines(
             metrics.correct_pos,
             (metrics.pos_correct, metrics.pos_count),
         ),
+        _format_ranking_line(f"E{epoch} {f'{split}_pr':8}", metrics),
     )

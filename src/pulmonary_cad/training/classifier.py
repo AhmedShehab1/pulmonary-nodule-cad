@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from torch.utils.tensorboard import SummaryWriter
 
 from pulmonary_cad.config import get_runs_dir
+from pulmonary_cad.data.augmentation import AugmentationConfig
 from pulmonary_cad.data.datasets import LunaDataset
 from pulmonary_cad.models import NoduleClassifier3D
 from pulmonary_cad.training.config import TrainingConfig
@@ -61,6 +62,20 @@ def _aggregate_epoch_metrics(
     return compute_classification_metrics(labels, pos_probs, losses), int(labels.numel())
 
 
+def _checkpoint_score(metrics: EpochMetrics, metric_name: str) -> float:
+    """Return a higher-is-better score for best-checkpoint selection."""
+    if metric_name == "loss":
+        return -metrics.loss_all
+    return float(getattr(metrics, metric_name))
+
+
+def _shuffle_balanced_samples(dataloader: DataLoader) -> None:
+    """Reshuffle a balanced dataset's class pools when it exposes ``shuffleSamples``."""
+    shuffle_fn = getattr(dataloader.dataset, "shuffleSamples", None)
+    if callable(shuffle_fn):
+        shuffle_fn()
+
+
 def _close_summary_writer(writer: Any) -> None:
     """Flush and close a single TensorBoard SummaryWriter."""
     try:
@@ -96,7 +111,7 @@ class NoduleClassifierTrainer:
         self.total_training_samples: int = 0
         self.trn_writer: SummaryWriter | None = None
         self.val_writer: SummaryWriter | None = None
-        self.best_val_loss: float = math.inf
+        self.best_val_score: float = -math.inf
         self.amp_enabled: bool = self.config.use_amp and self.device.type == "cuda"
         self.amp_dtype: torch.dtype = (
             torch.bfloat16
@@ -135,19 +150,48 @@ class NoduleClassifierTrainer:
             momentum=self.config.momentum,
         )
 
-    def _build_dataloader(self, is_val: bool, shuffle: bool) -> DataLoader:
-        """Construct a CPU-backed DataLoader with device-appropriate host pinning."""
-        dataset = LunaDataset(
-            val_stride=self.config.val_stride,
-            isValSet_bool=is_val,
+    def _is_balanced_split(self, is_val: bool) -> bool:
+        """Return True when the requested split uses class-balanced sampling."""
+        return not is_val and self.config.balance_ratio > 0
+
+    def _build_dataset(self, is_val: bool) -> LunaDataset:
+        """Create the split's ``LunaDataset``; balancing and augmentation apply to training only."""
+        dataset_kwargs: dict[str, Any] = {
+            "val_stride": self.config.val_stride,
+            "isValSet_bool": is_val,
+        }
+        if self._is_balanced_split(is_val):
+            dataset_kwargs["ratio_int"] = self.config.balance_ratio
+            dataset_kwargs["epoch_size"] = self.config.epoch_size
+        if not is_val and self.config.augmentation_enabled:
+            dataset_kwargs["augmentation"] = self.build_augmentation_config()
+        return LunaDataset(**dataset_kwargs)
+
+    def build_augmentation_config(self) -> AugmentationConfig:
+        """Translate the training config's augment_* fields into an AugmentationConfig."""
+        return AugmentationConfig(
+            flip=self.config.augment_flip,
+            offset=self.config.augment_offset,
+            scale=self.config.augment_scale,
+            rotate=self.config.augment_rotate,
+            noise=self.config.augment_noise,
         )
+
+    def _build_dataloader(self, is_val: bool, shuffle: bool) -> DataLoader:
+        """Construct a CPU-backed DataLoader with device-appropriate host pinning.
+
+        Balanced training loaders do not keep persistent workers: workers hold a
+        copy of the dataset, so re-creating them each epoch is what carries the
+        main-process ``shuffleSamples()`` reshuffle into the worker processes.
+        """
+        keep_workers = self.config.num_workers > 0 and not self._is_balanced_split(is_val)
         return DataLoader(
-            dataset,
+            self._build_dataset(is_val),
             batch_size=self.config.batch_size,
             num_workers=self.config.num_workers,
             pin_memory=(self.device.type == "cuda"),
             shuffle=shuffle,
-            persistent_workers=(self.config.num_workers > 0),
+            persistent_workers=keep_workers,
         )
 
     def init_train_dataloader(self) -> DataLoader:
@@ -354,13 +398,14 @@ class NoduleClassifierTrainer:
         return checkpoint
 
     def _save_epoch_checkpoints(self, epoch: int, val_metrics: EpochMetrics) -> None:
-        """Persist ``last.pt`` and update ``best.pt`` when validation loss improves."""
+        """Persist ``last.pt`` and update ``best.pt`` when the checkpoint metric improves."""
         if not self.config.save_checkpoints:
             return
         ckpt_dir = self.run_dir / "checkpoints"
         self.save_checkpoint(ckpt_dir / "last.pt", epoch, val_metrics)
-        if math.isfinite(val_metrics.loss_all) and val_metrics.loss_all < self.best_val_loss:
-            self.best_val_loss = val_metrics.loss_all
+        score = _checkpoint_score(val_metrics, self.config.checkpoint_metric)
+        if math.isfinite(score) and score > self.best_val_score:
+            self.best_val_score = score
             self.save_checkpoint(ckpt_dir / "best.pt", epoch, val_metrics)
 
     def train(self) -> list[dict[str, EpochMetrics]]:
@@ -381,6 +426,7 @@ class NoduleClassifierTrainer:
         history: list[dict[str, EpochMetrics]] = []
         try:
             for epoch in range(1, self.config.epochs + 1):
+                _shuffle_balanced_samples(train_dl)
                 trn_metrics = self.train_epoch(epoch, train_dl)
                 self.log_metrics(epoch, "trn", trn_metrics)
 

@@ -1,0 +1,624 @@
+diff --git a/src/pulmonary_cad/data/datasets.py b/src/pulmonary_cad/data/datasets.py
+index c606f6e..e5389ff 100644
+--- a/src/pulmonary_cad/data/datasets.py
++++ b/src/pulmonary_cad/data/datasets.py
+@@ -160,6 +160,22 @@ def _sort_candidates(candidates: list[CandidateInfoTuple], sortby_str: str) -> N
+     )
+ 
+ 
++def _split_by_series(
++    candidates: list[CandidateInfoTuple],
++    val_stride: int,
++    is_val: bool,
++) -> list[CandidateInfoTuple]:
++    """Keep candidates on one side of a patient-level train/validation split.
++
++    Unique ``series_uid`` values are sorted and every ``val_stride``-th series is
++    assigned to validation, so no CT scan contributes crops to both splits.
++    Input order is preserved.
++    """
++    series_uids = sorted({c.series_uid for c in candidates})
++    val_series_set = set(series_uids[::val_stride])
++    return [c for c in candidates if (c.series_uid in val_series_set) == is_val]
++
++
+ class LunaDataset(Dataset):
+     """PyTorch ``Dataset`` yielding cropped 3D CT candidate tensors and labels."""
+ 
+@@ -179,19 +195,24 @@ class LunaDataset(Dataset):
+ 
+         if isValSet_bool:
+             assert val_stride > 0, val_stride
+-            self.candidateInfo_list = self.candidateInfo_list[::val_stride]
++            self.candidateInfo_list = _split_by_series(
++                self.candidateInfo_list, val_stride, is_val=True
++            )
+             assert self.candidateInfo_list
+         elif val_stride > 0:
+-            del self.candidateInfo_list[::val_stride]
++            self.candidateInfo_list = _split_by_series(
++                self.candidateInfo_list, val_stride, is_val=False
++            )
+             assert self.candidateInfo_list
+ 
+         _sort_candidates(self.candidateInfo_list, sortby_str)
+ 
+         log.info(
+-            "%r: %d %s samples",
++            "%r: %d %s samples from %d series",
+             self,
+             len(self.candidateInfo_list),
+             "validation" if isValSet_bool else "training",
++            len({c.series_uid for c in self.candidateInfo_list}),
+         )
+ 
+     def __len__(self) -> int:
+diff --git a/src/pulmonary_cad/training/classifier.py b/src/pulmonary_cad/training/classifier.py
+index 0f6d627..0b1ddfa 100644
+--- a/src/pulmonary_cad/training/classifier.py
++++ b/src/pulmonary_cad/training/classifier.py
+@@ -61,6 +61,13 @@ def _aggregate_epoch_metrics(
+     return compute_classification_metrics(labels, pos_probs, losses), int(labels.numel())
+ 
+ 
++def _checkpoint_score(metrics: EpochMetrics, metric_name: str) -> float:
++    """Return a higher-is-better score for best-checkpoint selection."""
++    if metric_name == "loss":
++        return -metrics.loss_all
++    return float(getattr(metrics, metric_name))
++
++
+ def _close_summary_writer(writer: Any) -> None:
+     """Flush and close a single TensorBoard SummaryWriter."""
+     try:
+@@ -96,7 +103,7 @@ class NoduleClassifierTrainer:
+         self.total_training_samples: int = 0
+         self.trn_writer: SummaryWriter | None = None
+         self.val_writer: SummaryWriter | None = None
+-        self.best_val_loss: float = math.inf
++        self.best_val_score: float = -math.inf
+         self.amp_enabled: bool = self.config.use_amp and self.device.type == "cuda"
+         self.amp_dtype: torch.dtype = (
+             torch.bfloat16
+@@ -354,13 +361,14 @@ class NoduleClassifierTrainer:
+         return checkpoint
+ 
+     def _save_epoch_checkpoints(self, epoch: int, val_metrics: EpochMetrics) -> None:
+-        """Persist ``last.pt`` and update ``best.pt`` when validation loss improves."""
++        """Persist ``last.pt`` and update ``best.pt`` when the checkpoint metric improves."""
+         if not self.config.save_checkpoints:
+             return
+         ckpt_dir = self.run_dir / "checkpoints"
+         self.save_checkpoint(ckpt_dir / "last.pt", epoch, val_metrics)
+-        if math.isfinite(val_metrics.loss_all) and val_metrics.loss_all < self.best_val_loss:
+-            self.best_val_loss = val_metrics.loss_all
++        score = _checkpoint_score(val_metrics, self.config.checkpoint_metric)
++        if math.isfinite(score) and score > self.best_val_score:
++            self.best_val_score = score
+             self.save_checkpoint(ckpt_dir / "best.pt", epoch, val_metrics)
+ 
+     def train(self) -> list[dict[str, EpochMetrics]]:
+diff --git a/src/pulmonary_cad/training/config.py b/src/pulmonary_cad/training/config.py
+index 6dd3a71..094a13c 100644
+--- a/src/pulmonary_cad/training/config.py
++++ b/src/pulmonary_cad/training/config.py
+@@ -10,6 +10,8 @@ from typing import Any, Sequence
+ 
+ from pulmonary_cad.config import get_runs_dir
+ 
++CHECKPOINT_METRICS: tuple[str, ...] = ("f1", "recall", "auc", "loss")
++
+ 
+ def _validate_positive_int(value: int, name: str) -> None:
+     """Raise ``ValueError`` when an integer parameter is not strictly positive."""
+@@ -33,6 +35,14 @@ def _validate_optimizer_params(lr: float, momentum: float) -> None:
+         )
+ 
+ 
++def _validate_checkpoint_metric(value: str) -> None:
++    """Raise ``ValueError`` when ``value`` is not a supported best-checkpoint metric."""
++    if value not in CHECKPOINT_METRICS:
++        raise ValueError(
++            f"checkpoint_metric must be one of {CHECKPOINT_METRICS}, got {value!r}"
++        )
++
++
+ def _has_valid_relative_parts(group_path: Path) -> bool:
+     """Return True when ``group_path`` is non-empty, relative, and has no ``..`` parts."""
+     if group_path.is_absolute():
+@@ -75,7 +85,8 @@ class TrainingConfig:
+     momentum:
+         SGD momentum factor in ``[0.0, 1.0)``.
+     val_stride:
+-        Candidate sampling stride for validation splitting. Must be zero or greater.
++        Patient-level validation stride: every ``val_stride``-th CT series (sorted
++        by ``series_uid``) is held out for validation. Must be zero or greater.
+     conv_channels:
+         Base convolutional channel width for the 3D classifier backbone. Must be
+         strictly positive.
+@@ -92,6 +103,9 @@ class TrainingConfig:
+         Whether TensorBoard scalar event logging is active during training.
+     save_checkpoints:
+         Whether ``last.pt`` and ``best.pt`` checkpoints are persisted after validation.
++    checkpoint_metric:
++        Validation metric used to select ``best.pt``: ``"f1"``, ``"recall"``,
++        ``"auc"`` (higher is better), or ``"loss"`` (lower is better).
+     """
+ 
+     epochs: int = 1
+@@ -107,6 +121,7 @@ class TrainingConfig:
+     experiment_group: str = "classifier"
+     enable_tensorboard: bool = True
+     save_checkpoints: bool = True
++    checkpoint_metric: str = "f1"
+ 
+     def __post_init__(self) -> None:
+         for name in ("epochs", "batch_size", "conv_channels"):
+@@ -114,6 +129,7 @@ class TrainingConfig:
+         for name in ("num_workers", "val_stride"):
+             _validate_non_negative_int(getattr(self, name), name)
+         _validate_optimizer_params(self.lr, self.momentum)
++        _validate_checkpoint_metric(self.checkpoint_metric)
+         self.experiment_group = _validate_experiment_group(self.experiment_group)
+ 
+         self.runs_dir = (
+@@ -146,6 +162,7 @@ class TrainingConfig:
+             experiment_group=args.experiment_group,
+             enable_tensorboard=args.enable_tensorboard,
+             save_checkpoints=args.save_checkpoints,
++            checkpoint_metric=args.checkpoint_metric,
+         )
+ 
+ 
+@@ -185,7 +202,7 @@ def _add_runtime_arguments(parser: argparse.ArgumentParser) -> None:
+         "--val-stride",
+         type=int,
+         default=10,
+-        help="Stride used to partition validation candidates from the dataset.",
++        help="Hold out every N-th CT series (patient) for validation.",
+     )
+     parser.add_argument(
+         "--conv-channels",
+@@ -235,6 +252,13 @@ def _add_artifact_arguments(parser: argparse.ArgumentParser) -> None:
+         default=True,
+         help="Enable saving last.pt and best.pt checkpoints after validation.",
+     )
++    parser.add_argument(
++        "--checkpoint-metric",
++        type=str,
++        choices=CHECKPOINT_METRICS,
++        default="f1",
++        help="Validation metric used to select best.pt (loss is minimized, others maximized).",
++    )
+ 
+ 
+ def build_arg_parser() -> argparse.ArgumentParser:
+diff --git a/src/pulmonary_cad/training/metrics.py b/src/pulmonary_cad/training/metrics.py
+index a23e6fe..e8ed7a0 100644
+--- a/src/pulmonary_cad/training/metrics.py
++++ b/src/pulmonary_cad/training/metrics.py
+@@ -22,6 +22,10 @@ class EpochMetrics:
+     neg_count: int
+     pos_correct: int
+     pos_count: int
++    precision: float = math.nan
++    recall: float = math.nan
++    f1: float = math.nan
++    auc: float = math.nan
+ 
+     def to_scalar_dict(self, *, omit_nan: bool = False) -> dict[str, float]:
+         """Return scalar metrics keyed by hierarchical tag names."""
+@@ -32,6 +36,10 @@ class EpochMetrics:
+             "correct/all": self.correct_all,
+             "correct/neg": self.correct_neg,
+             "correct/pos": self.correct_pos,
++            "pr/precision": self.precision,
++            "pr/recall": self.recall,
++            "pr/f1": self.f1,
++            "roc/auc": self.auc,
+         }
+         if omit_nan:
+             return {k: v for k, v in scalars.items() if not math.isnan(v)}
+@@ -93,13 +101,70 @@ def _compute_class_metrics(
+     return float(losses[mask].mean().item()), float(correct / count * 100.0)
+ 
+ 
++def _safe_ratio(numerator: float, denominator: float) -> float:
++    """Return ``numerator / denominator``, or ``math.nan`` when the denominator is zero."""
++    if denominator == 0:
++        return math.nan
++    return float(numerator / denominator)
++
++
++def _compute_pr_metrics(
++    true_pos: int,
++    false_pos: int,
++    pos_count: int,
++) -> tuple[float, float, float]:
++    """Compute positive-class precision, recall, and F1 with zero-count guards.
++
++    Precision is NaN when nothing is predicted positive; recall and F1 are NaN
++    when there are no positive labels. F1 uses ``2TP / (2TP + FP + FN)`` so a
++    model that predicts no positives scores ``0.0`` rather than NaN.
++    """
++    precision = _safe_ratio(true_pos, true_pos + false_pos)
++    if pos_count == 0:
++        return precision, math.nan, math.nan
++    false_neg = pos_count - true_pos
++    recall = _safe_ratio(true_pos, pos_count)
++    f1 = _safe_ratio(2 * true_pos, 2 * true_pos + false_pos + false_neg)
++    return precision, recall, f1
++
++
++def _average_ranks(values: torch.Tensor) -> torch.Tensor:
++    """Return 1-based float64 ranks of ``values`` with ties given their mean rank."""
++    sorted_values, order = torch.sort(values)
++    _, inverse, counts = torch.unique_consecutive(
++        sorted_values, return_inverse=True, return_counts=True
++    )
++    ends = torch.cumsum(counts, dim=0).to(torch.float64)
++    starts = ends - counts.to(torch.float64) + 1.0
++    ranks = torch.empty(values.shape, dtype=torch.float64)
++    ranks[order] = ((starts + ends) / 2.0)[inverse]
++    return ranks
++
++
++def _compute_roc_auc(
++    pos_label_mask: torch.Tensor,
++    pos_probs: torch.Tensor,
++    pos_count: int,
++    neg_count: int,
++) -> float:
++    """Compute ROC-AUC via the tie-aware Mann-Whitney U statistic.
++
++    Returns ``math.nan`` when either class is absent.
++    """
++    if pos_count == 0 or neg_count == 0:
++        return math.nan
++    pos_rank_sum = float(_average_ranks(pos_probs)[pos_label_mask].sum().item())
++    u_stat = pos_rank_sum - pos_count * (pos_count + 1) / 2.0
++    return u_stat / (pos_count * neg_count)
++
++
+ def compute_classification_metrics(
+     labels: torch.Tensor,
+     pos_probs: torch.Tensor,
+     losses: torch.Tensor,
+     threshold: float = 0.5,
+ ) -> EpochMetrics:
+-    """Compute overall and per-class loss and accuracy from 1D epoch tensors.
++    """Compute loss, accuracy, precision, recall, F1, and ROC-AUC from 1D epoch tensors.
+ 
+     Parameters
+     ----------
+@@ -117,8 +182,11 @@ def compute_classification_metrics(
+     Returns
+     -------
+     EpochMetrics
+-        Aggregated losses, accuracies (0-100 scale), and per-class counts. When
+-        either class has zero samples, its loss and accuracy are ``math.nan``.
++        Aggregated losses, accuracies (0-100 scale), per-class counts, and
++        positive-class precision, recall, F1, and ROC-AUC (0-1 scale). When
++        either class has zero samples, its loss and accuracy are ``math.nan``;
++        see :func:`_compute_pr_metrics` and :func:`_compute_roc_auc` for the
++        NaN rules of the ranking metrics.
+     """
+     labels_f, probs_f, losses_f = _validate_metric_inputs(
+         labels, pos_probs, losses, threshold
+@@ -143,6 +211,12 @@ def compute_classification_metrics(
+     loss_pos, correct_pos = _compute_class_metrics(
+         pos_label_mask, losses_f, pos_correct, pos_count
+     )
++    precision, recall, f1 = _compute_pr_metrics(
++        true_pos=pos_correct,
++        false_pos=neg_count - neg_correct,
++        pos_count=pos_count,
++    )
++    auc = _compute_roc_auc(pos_label_mask, probs_f, pos_count, neg_count)
+ 
+     return EpochMetrics(
+         loss_all=loss_all,
+@@ -155,6 +229,10 @@ def compute_classification_metrics(
+         neg_count=neg_count,
+         pos_correct=pos_correct,
+         pos_count=pos_count,
++        precision=precision,
++        recall=recall,
++        f1=f1,
++        auc=auc,
+     )
+ 
+ 
+@@ -180,12 +258,24 @@ def _format_metric_line(
+     return f"{base} ({counts[0]} of {counts[1]})"
+ 
+ 
++def _format_ranking_line(prefix: str, metrics: EpochMetrics) -> str:
++    """Format precision, recall, F1, and ROC-AUC on a single log line."""
++    fields = (
++        ("precision", metrics.precision),
++        ("recall", metrics.recall),
++        ("f1", metrics.f1),
++        ("auc", metrics.auc),
++    )
++    body = ", ".join(f"{_format_float(value, '.4f'):>6} {name}" for name, value in fields)
++    return f"{prefix} {body}"
++
++
+ def format_metrics_lines(
+     epoch: int,
+     split: str,
+     metrics: EpochMetrics,
+-) -> tuple[str, str, str]:
+-    """Return formatted summary lines for overall, negative, and positive splits."""
++) -> tuple[str, str, str, str]:
++    """Return summary lines for overall, negative, positive, and ranking metrics."""
+     return (
+         _format_metric_line(
+             f"E{epoch} {split:8}",
+@@ -204,4 +294,5 @@ def format_metrics_lines(
+             metrics.correct_pos,
+             (metrics.pos_correct, metrics.pos_count),
+         ),
++        _format_ranking_line(f"E{epoch} {f'{split}_pr':8}", metrics),
+     )
+diff --git a/tests/test_checkpoints_and_tb.py b/tests/test_checkpoints_and_tb.py
+index 2d55945..7a0bb6b 100644
+--- a/tests/test_checkpoints_and_tb.py
++++ b/tests/test_checkpoints_and_tb.py
+@@ -213,7 +213,9 @@ def test_checkpoint_roundtrip_weights_only_and_atomic(tmp_path):
+ 
+ def test_train_selects_best_vs_last_checkpoints(tmp_path, monkeypatch):
+     """train() keeps best.pt at lowest finite validation loss and updates last.pt."""
+-    trainer = _make_trainer(tmp_path / "best_vs_last", epochs=3)
++    trainer = _make_trainer(
++        tmp_path / "best_vs_last", epochs=3, checkpoint_metric="loss"
++    )
+     val_losses = iter([0.30, 0.75, math.nan])
+ 
+     _stub_dataloaders(trainer, monkeypatch)
+@@ -248,6 +250,32 @@ def test_train_selects_best_vs_last_checkpoints(tmp_path, monkeypatch):
+     assert last_ckpt["epoch"] == 3
+ 
+ 
++def test_train_selects_best_checkpoint_by_f1_by_default(tmp_path, monkeypatch):
++    """Default checkpoint_metric='f1' keeps the highest finite F1, ignoring NaN epochs."""
++    trainer = _make_trainer(tmp_path / "best_f1", epochs=4)
++    assert trainer.config.checkpoint_metric == "f1"
++    val_f1s = iter([0.20, 0.55, math.nan, 0.40])
++
++    _stub_dataloaders(trainer, monkeypatch)
++    monkeypatch.setattr(trainer, "train_epoch", lambda _e, _dl: _make_metrics())
++    monkeypatch.setattr(
++        trainer,
++        "validate_epoch",
++        lambda _e, _dl: _make_metrics(loss_all=0.1, f1=next(val_f1s)),
++    )
++
++    trainer.train()
++
++    best_ckpt = torch.load(
++        trainer.run_dir / "checkpoints" / "best.pt",
++        map_location="cpu",
++        weights_only=True,
++    )
++    assert best_ckpt["epoch"] == 2
++    assert best_ckpt["val_metrics"]["pr/f1"] == pytest.approx(0.55)
++    assert trainer.best_val_score == pytest.approx(0.55)
++
++
+ def test_train_closes_writers_on_error_and_respects_save_flag(tmp_path, monkeypatch):
+     """train() closes writers on failure and honors save_checkpoints=False."""
+     failing = _make_trainer(tmp_path / "failing", epochs=2)
+@@ -333,6 +361,40 @@ def test_luna_dataset_sortby_modes_and_split_invariance(monkeypatch):
+         LunaDataset(sortby_str="invalid_mode")
+ 
+ 
++def _multi_series_candidates() -> list[CandidateInfoTuple]:
++    """Return label/size-sorted candidates spanning five series, several per series."""
++    candidates = [
++        CandidateInfoTuple(is_nodule, diameter, f"uid_{s}", (float(s), float(i), 0.0))
++        for s in range(5)
++        for i, (is_nodule, diameter) in enumerate(
++            [(True, 6.0 + s), (False, 0.0), (False, 0.0), (False, 0.0)]
++        )
++    ]
++    candidates.sort(reverse=True)
++    return candidates
++
++
++def test_luna_dataset_split_is_patient_level(monkeypatch):
++    """Every series lands wholly in train or validation, chosen by stride over sorted UIDs."""
++    monkeypatch.setattr(datasets_mod, "getCandidateInfoList", _multi_series_candidates)
++
++    trn_ds = LunaDataset(val_stride=2, isValSet_bool=False)
++    val_ds = LunaDataset(val_stride=2, isValSet_bool=True)
++
++    trn_series = {c.series_uid for c in trn_ds.candidateInfo_list}
++    val_series = {c.series_uid for c in val_ds.candidateInfo_list}
++    assert val_series == {"uid_0", "uid_2", "uid_4"}
++    assert trn_series == {"uid_1", "uid_3"}
++    assert trn_series.isdisjoint(val_series)
++    assert len(trn_ds) + len(val_ds) == len(_multi_series_candidates())
++    assert len(val_ds) == 12
++    assert sum(c.isNodule_bool for c in val_ds.candidateInfo_list) == 3
++
++    assert val_ds.candidateInfo_list == [
++        c for c in _multi_series_candidates() if c.series_uid in val_series
++    ]
++
++
+ def test_prepcache_cli_and_module_entrypoint(monkeypatch):
+     """prepcache CLI forwards flags cleanly and imports without runpy warnings."""
+     logger = logging.getLogger(PACKAGE_LOGGER_NAME)
+diff --git a/tests/test_metrics.py b/tests/test_metrics.py
+index 17f4aba..6e821fc 100644
+--- a/tests/test_metrics.py
++++ b/tests/test_metrics.py
+@@ -53,6 +53,10 @@ def test_compute_classification_metrics_known_values_and_types():
+         "correct/all",
+         "correct/neg",
+         "correct/pos",
++        "pr/precision",
++        "pr/recall",
++        "pr/f1",
++        "roc/auc",
+     }
+     assert scalars["loss/all"] == pytest.approx(0.55)
+     assert scalars["loss/neg"] == pytest.approx(0.4)
+@@ -61,6 +65,14 @@ def test_compute_classification_metrics_known_values_and_types():
+     assert scalars["correct/neg"] == pytest.approx(50.0)
+     assert scalars["correct/pos"] == pytest.approx(50.0)
+ 
++    for attr in ("precision", "recall", "f1", "auc"):
++        assert type(getattr(metrics, attr)) is float
++    assert metrics.precision == pytest.approx(0.5)
++    assert metrics.recall == pytest.approx(0.5)
++    assert metrics.f1 == pytest.approx(0.5)
++    assert metrics.auc == pytest.approx(0.75)
++    assert scalars["roc/auc"] == pytest.approx(0.75)
++
+ 
+ def test_compute_classification_metrics_distinct_class_accuracies():
+     """Verify per-class accuracies differ cleanly when negative and positive rates diverge."""
+@@ -135,20 +147,24 @@ def test_zero_class_count_returns_nan_without_warnings(
+     assert math.isnan(getattr(metrics, f"loss_{absent_prefix}"))
+     assert math.isnan(getattr(metrics, f"correct_{absent_prefix}"))
+ 
++    assert math.isnan(metrics.auc)
++
+     all_scalars = metrics.to_scalar_dict()
+-    assert len(all_scalars) == 6
++    assert len(all_scalars) == 10
+     assert math.isnan(all_scalars[f"loss/{absent_prefix}"])
+     assert math.isnan(all_scalars[f"correct/{absent_prefix}"])
+ 
+     finite_scalars = metrics.to_scalar_dict(omit_nan=True)
+     assert f"loss/{absent_prefix}" not in finite_scalars
+     assert f"correct/{absent_prefix}" not in finite_scalars
+-    assert set(finite_scalars.keys()) == {
++    assert "roc/auc" not in finite_scalars
++    assert {
+         "loss/all",
+         f"loss/{present_prefix}",
+         "correct/all",
+         f"correct/{present_prefix}",
+-    }
++    } <= set(finite_scalars.keys())
++    assert all(math.isfinite(v) for v in finite_scalars.values())
+ 
+ 
+ @pytest.mark.parametrize(
+@@ -181,7 +197,7 @@ def test_format_metrics_lines_standard_and_missing_class():
+         torch.tensor([0.1, 0.8, 0.2]),
+     )
+     lines = format_metrics_lines(epoch=2, split="trn", metrics=metrics)
+-    assert len(lines) == 3
++    assert len(lines) == 4
+     assert lines[0].startswith("E2 trn      ")
+     assert "50.0% correct" not in lines[0]
+     assert "66.7% correct" in lines[0]
+@@ -189,6 +205,9 @@ def test_format_metrics_lines_standard_and_missing_class():
+     assert "(1 of 2)" in lines[1]
+     assert "trn_pos" in lines[2]
+     assert "(1 of 1)" in lines[2]
++    assert "trn_pr" in lines[3]
++    for name in ("precision", "recall", "f1", "auc"):
++        assert name in lines[3]
+ 
+     all_neg = compute_classification_metrics(
+         torch.tensor([0, 0]),
+@@ -199,3 +218,47 @@ def test_format_metrics_lines_standard_and_missing_class():
+     assert "val_pos" in neg_only_lines[2]
+     assert "N/A" in neg_only_lines[2]
+     assert "(0 of 0)" in neg_only_lines[2]
++    assert "N/A auc" in neg_only_lines[3]
++
++
++@pytest.mark.parametrize(
++    ("labels", "pos_probs", "expected_auc"),
++    [
++        (torch.tensor([0, 0, 1, 1]), torch.tensor([0.1, 0.2, 0.8, 0.9]), 1.0),
++        (torch.tensor([0, 0, 1, 1]), torch.tensor([0.8, 0.9, 0.1, 0.2]), 0.0),
++        (torch.tensor([0, 1]), torch.tensor([0.5, 0.5]), 0.5),
++        (torch.tensor([0, 0, 1, 1]), torch.tensor([0.3, 0.6, 0.6, 0.9]), 0.875),
++    ],
++)
++def test_roc_auc_ranking_and_ties(
++    labels: torch.Tensor,
++    pos_probs: torch.Tensor,
++    expected_auc: float,
++):
++    """ROC-AUC matches the pairwise ranking definition, counting ties as one half."""
++    losses = torch.zeros(labels.numel())
++    metrics = compute_classification_metrics(labels, pos_probs, losses)
++    assert metrics.auc == pytest.approx(expected_auc)
++
++
++def test_precision_recall_f1_zero_prediction_and_imbalance():
++    """No predicted positives yields NaN precision but finite zero recall and F1."""
++    labels = torch.tensor([0, 0, 0, 0, 0, 0, 0, 1, 1])
++    losses = torch.zeros(labels.numel())
++
++    all_negative = compute_classification_metrics(
++        labels, torch.full((9,), 0.1), losses
++    )
++    assert math.isnan(all_negative.precision)
++    assert all_negative.recall == pytest.approx(0.0)
++    assert all_negative.f1 == pytest.approx(0.0)
++    assert all_negative.correct_all == pytest.approx(7 / 9 * 100.0)
++
++    one_hit_two_false = compute_classification_metrics(
++        labels,
++        torch.tensor([0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.9, 0.9, 0.2]),
++        losses,
++    )
++    assert one_hit_two_false.precision == pytest.approx(1 / 3)
++    assert one_hit_two_false.recall == pytest.approx(1 / 2)
++    assert one_hit_two_false.f1 == pytest.approx(2 * 1 / (2 * 1 + 2 + 1))
+diff --git a/tests/test_training_config.py b/tests/test_training_config.py
+index e5c4728..e846d93 100644
+--- a/tests/test_training_config.py
++++ b/tests/test_training_config.py
+@@ -104,6 +104,7 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
+     assert default_cfg.experiment_group == "classifier"
+     assert default_cfg.enable_tensorboard is True
+     assert default_cfg.save_checkpoints is True
++    assert default_cfg.checkpoint_metric == "f1"
+ 
+     boundary_cfg = TrainingConfig(momentum=0.0, val_stride=0)
+     assert boundary_cfg.momentum == 0.0
+@@ -140,6 +141,8 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
+         {"experiment_group": "../escape"},
+         {"experiment_group": "sub/../escape"},
+         {"experiment_group": "/abs/path"},
++        {"checkpoint_metric": "accuracy"},
++        {"checkpoint_metric": ""},
+     ],
+ )
+ def test_training_config_rejects_invalid_values(kwargs):
+@@ -174,6 +177,8 @@ def test_training_config_from_cli_parity(tmp_path, monkeypatch):
+             "ablation",
+             "--no-tensorboard",
+             "--no-checkpoints",
++            "--checkpoint-metric",
++            "auc",
+         ]
+     )
+     direct_cfg = TrainingConfig(
+@@ -188,6 +193,7 @@ def test_training_config_from_cli_parity(tmp_path, monkeypatch):
+         experiment_group="ablation",
+         enable_tensorboard=False,
+         save_checkpoints=False,
++        checkpoint_metric="auc",
+     )
+ 
+     assert cli_cfg == direct_cfg
+@@ -250,6 +256,7 @@ def test_training_cli_help_exits_cleanly(capsys):
+         "--no-tensorboard",
+         "--checkpoints",
+         "--no-checkpoints",
++        "--checkpoint-metric",
+     ):
+         assert flag in captured.out
+ 

@@ -4,6 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from pulmonary_cad.data.augmentation import (
+    AugmentationConfig,
+    augment_candidate,
+    build_affine_transform,
+)
 from pulmonary_cad.data.cache import GzipDisk, getCache
 from pulmonary_cad.data.coordinates import IrcTuple, XyzTuple, irc2xyz, xyz2irc
 from pulmonary_cad.data.ct import Ct
@@ -20,6 +25,9 @@ if TYPE_CHECKING:
     from pulmonary_cad.data.prepcache import warm_candidate_cache
 
 __all__ = [
+    "AugmentationConfig",
+    "augment_candidate",
+    "build_affine_transform",
     "GzipDisk",
     "getCache",
     "IrcTuple",

@@ -17,6 +17,7 @@ import torch
 from torch.utils.data import Dataset
 
 from pulmonary_cad.config import get_luna_cache_dir, get_luna_data_dir
+from pulmonary_cad.data.augmentation import AugmentationConfig, augment_candidate
 from pulmonary_cad.data.cache import getCache
 from pulmonary_cad.data.coordinates import IrcTuple
 from pulmonary_cad.data.ct import Ct
@@ -160,8 +161,51 @@ def _sort_candidates(candidates: list[CandidateInfoTuple], sortby_str: str) -> N
     )
 
 
+def _split_by_series(
+    candidates: list[CandidateInfoTuple],
+    val_stride: int,
+    is_val: bool,
+) -> list[CandidateInfoTuple]:
+    """Keep candidates on one side of a patient-level train/validation split.
+
+    Unique ``series_uid`` values are sorted and every ``val_stride``-th series is
+    assigned to validation, so no CT scan contributes crops to both splits.
+    Input order is preserved.
+    """
+    series_uids = sorted({c.series_uid for c in candidates})
+    val_series_set = set(series_uids[::val_stride])
+    return [c for c in candidates if (c.series_uid in val_series_set) == is_val]
+
+
+def _validate_balancing(
+    ratio_int: int,
+    epoch_size: int,
+    pos_count: int,
+    neg_count: int,
+) -> None:
+    """Raise ``ValueError`` for invalid balancing settings or an unusable class pool."""
+    if ratio_int < 0:
+        raise ValueError(f"ratio_int must be non-negative, got {ratio_int}")
+    if not ratio_int:
+        return
+    if epoch_size <= 0:
+        raise ValueError(f"epoch_size must be positive when balancing, got {epoch_size}")
+    if pos_count == 0 or neg_count == 0:
+        raise ValueError(
+            "Balanced sampling needs both classes, got "
+            f"{pos_count} positive and {neg_count} negative candidates."
+        )
+
+
 class LunaDataset(Dataset):
-    """PyTorch ``Dataset`` yielding cropped 3D CT candidate tensors and labels."""
+    """PyTorch ``Dataset`` yielding cropped 3D CT candidate tensors and labels.
+
+    With ``ratio_int > 0`` the dataset is class-balanced: indices are grouped as
+    one positive followed by ``ratio_int`` negatives, both pools wrap around, and
+    ``len()`` is the fixed ``epoch_size``. Call :meth:`shuffleSamples` between
+    epochs so each epoch draws fresh negatives. When ``augmentation`` is enabled,
+    every returned crop is randomly transformed (use it for training only).
+    """
 
     def __init__(
         self,
@@ -169,6 +213,9 @@ class LunaDataset(Dataset):
         isValSet_bool: bool | None = None,
         series_uid: str | None = None,
         sortby_str: str = "label_and_size",
+        ratio_int: int = 0,
+        epoch_size: int = 200_000,
+        augmentation: AugmentationConfig | None = None,
     ) -> None:
         self.candidateInfo_list = copy.copy(getCandidateInfoList())
 
@@ -179,26 +226,59 @@ class LunaDataset(Dataset):
 
         if isValSet_bool:
             assert val_stride > 0, val_stride
-            self.candidateInfo_list = self.candidateInfo_list[::val_stride]
+            self.candidateInfo_list = _split_by_series(
+                self.candidateInfo_list, val_stride, is_val=True
+            )
             assert self.candidateInfo_list
         elif val_stride > 0:
-            del self.candidateInfo_list[::val_stride]
+            self.candidateInfo_list = _split_by_series(
+                self.candidateInfo_list, val_stride, is_val=False
+            )
             assert self.candidateInfo_list
 
         _sort_candidates(self.candidateInfo_list, sortby_str)
 
+        self.pos_list = [c for c in self.candidateInfo_list if c.isNodule_bool]
+        self.neg_list = [c for c in self.candidateInfo_list if not c.isNodule_bool]
+        _validate_balancing(ratio_int, epoch_size, len(self.pos_list), len(self.neg_list))
+        self.ratio_int = ratio_int
+        self.epoch_size = epoch_size
+        self.augmentation = augmentation
+
         log.info(
-            "%r: %d %s samples",
+            "%r: %d %s samples from %d series (%d pos, %d neg, %s)",
             self,
             len(self.candidateInfo_list),
             "validation" if isValSet_bool else "training",
+            len({c.series_uid for c in self.candidateInfo_list}),
+            len(self.pos_list),
+            len(self.neg_list),
+            f"balanced 1:{ratio_int}" if ratio_int else "unbalanced",
         )
 
+    def shuffleSamples(self) -> None:
+        """Reshuffle the positive and negative pools of a balanced dataset in place."""
+        if self.ratio_int:
+            random.shuffle(self.pos_list)
+            random.shuffle(self.neg_list)
+
     def __len__(self) -> int:
+        if self.ratio_int:
+            return self.epoch_size
         return len(self.candidateInfo_list)
 
+    def _candidate_at(self, ndx: int) -> CandidateInfoTuple:
+        """Map ``ndx`` to a candidate, interleaving 1 positive per ``ratio_int`` negatives."""
+        if not self.ratio_int:
+            return self.candidateInfo_list[ndx]
+        pos_ndx, offset = divmod(ndx, self.ratio_int + 1)
+        if offset == 0:
+            return self.pos_list[pos_ndx % len(self.pos_list)]
+        neg_ndx = pos_ndx * self.ratio_int + offset - 1
+        return self.neg_list[neg_ndx % len(self.neg_list)]
+
     def __getitem__(self, ndx: int):
-        candidate_info_tup = self.candidateInfo_list[ndx]
+        candidate_info_tup = self._candidate_at(ndx)
         width_irc = (32, 48, 48)
 
         candidate_a, center_irc = getCtRawCandidate(
@@ -209,6 +289,8 @@ class LunaDataset(Dataset):
 
         candidate_a = np.ascontiguousarray(candidate_a, dtype=np.float32)
         candidate_t = torch.from_numpy(candidate_a).unsqueeze(0)
+        if self.augmentation is not None:
+            candidate_t = augment_candidate(candidate_t, self.augmentation)
 
         pos_t = torch.tensor(
             [
