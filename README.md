@@ -10,13 +10,14 @@
 - **Persistent compressed patch caching & PyTorch Dataset (`pulmonary_cad.data.cache`, `pulmonary_cad.data.datasets`)**: Sharded `diskcache.FanoutCache` with gzip binary compression (`GzipDisk`), LUNA16 CSV annotation matching (`getCandidateInfoList`), and `LunaDataset` returning `(1, 32, 48, 48)` float32 candidate tensors.
 - **Candidate visualization (`pulmonary_cad.visualization.slices`)**: `findPositiveSamples` and `showCandidate` for inspecting orthogonal full-CT views alongside zoomed axial nodule slices.
 - **3D CNN nodule classifier (`pulmonary_cad.models`)**: `Conv3dBlock` and `NoduleClassifier3D` featuring 3D batch-normalized input conditioning, four downsampling stages, dynamic flattened head sizing from `input_shape`, Kaiming normal weight initialization with zero biases, and `(logits, probabilities)` outputs.
+- **Segmentation nodule masks (`pulmonary_cad.data.masks`)**: `getAnnotationsByUid` groups `annotations.csv` nodules by `series_uid`, and `getCtMask` builds one boolean 3D mask per CT on demand (a millimetre-accurate ball per annotated nodule via `addSphere` / `buildNoduleMask`, same shape as `Ct.hu_a`), with no masks stored on disk.
 - **Training orchestration & per-class metrics (`pulmonary_cad.training`, `pulmonary_cad.utils.logging`)**: Validated `TrainingConfig` and CLI entry point (`pulmonary-cad-train` / `python -m pulmonary_cad.training.classifier`), idempotent package logging, `NoduleClassifierTrainer` with device selection, SGD optimization, lazy `DataLoader` factories, CUDA AMP (`bfloat16`/`float16` + `GradScaler`), per-epoch training/validation loops, and pure CPU `EpochMetrics` / `compute_classification_metrics()` with zero-count class guards.
 
 ## Architecture Roadmap
 
 - [x] **Stage 1 — Data Pipeline & Visualization**: LUNA16 metadata indexing, SimpleITK CT ingestion, coordinate transforms, gzip disk caching, PyTorch `Dataset`, and slice inspection tools.
 - [ ] **Stage 2 — 3D Nodule Classification**: 3D CNN candidate classifier, AMP-enabled training/validation loops, per-class metric tracking, experiment logging, class-balanced sampling, and 3D data augmentation.
-- [ ] **Stage 3 — Segmentation & End-to-End CAD**: 3D U-Net nodule segmentation, connected-component candidate generation, and FROC evaluation.
+- [ ] **Stage 3 — Segmentation & End-to-End CAD**: on-demand nodule masks from annotations (done), 3D U-Net nodule segmentation, connected-component candidate generation, and FROC evaluation.
 
 ## Repository Structure
 
@@ -31,7 +32,8 @@ pulmonary-nodule-cad/
 │       │   ├── cache.py
 │       │   ├── coordinates.py
 │       │   ├── ct.py
-│       │   └── datasets.py
+│       │   ├── datasets.py
+│       │   └── masks.py
 │       ├── models/
 │       │   ├── __init__.py
 │       │   └── classifier.py
@@ -48,10 +50,12 @@ pulmonary-nodule-cad/
 │           └── slices.py
 ├── notebooks/
 │   ├── 01_data_exploration.ipynb
-│   └── 02_train_classifier.ipynb
+│   ├── 02_train_classifier.ipynb
+│   └── 03_segmentation_masks.ipynb
 ├── tests/
 │   ├── test_classifier_model.py
 │   ├── test_coordinates.py
+│   ├── test_masks.py
 │   ├── test_metrics.py
 │   ├── test_training_config.py
 │   └── test_training_loop.py
@@ -96,3 +100,4 @@ pulmonary-nodule-cad/
 
 1. Open [notebooks/01_data_exploration.ipynb](notebooks/01_data_exploration.ipynb) to stage LUNA16 subsets from Google Drive onto Colab's local SSD (`/content/luna16`), index candidates, and inspect orthogonal CT slices.
 2. Open [notebooks/02_train_classifier.ipynb](notebooks/02_train_classifier.ipynb) to verify GPU/runtime availability, inspect `NoduleClassifier3D` and `NoduleClassifierTrainer`, and run classifier training epochs.
+3. Open [notebooks/03_segmentation_masks.ipynb](notebooks/03_segmentation_masks.ipynb) to build nodule masks for `subset0`, overlay them on CT slices, and check every annotated scan.
