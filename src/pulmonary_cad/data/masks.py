@@ -14,14 +14,18 @@ from __future__ import annotations
 
 import csv
 import functools
+import math
 import os
 from collections import defaultdict
-from typing import NamedTuple, Sequence
+from typing import TYPE_CHECKING, NamedTuple, Sequence
 
 import numpy as np
 
 from pulmonary_cad.config import get_luna_data_dir
 from pulmonary_cad.data.coordinates import xyz2irc
+
+if TYPE_CHECKING:
+    from pulmonary_cad.data.ct import Ct
 
 
 class AnnotationTuple(NamedTuple):
@@ -31,10 +35,21 @@ class AnnotationTuple(NamedTuple):
     diameter_mm: float
 
 
+def _validate_positive_finite(value: float, name: str) -> None:
+    """Raise ``ValueError`` when ``value`` is not a finite, strictly positive number."""
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be finite and positive, got {value!r}")
+
+
+def _validate_3d(values: Sequence, name: str) -> None:
+    """Raise ``ValueError`` when ``values`` does not have exactly 3 entries."""
+    if len(values) != 3:
+        raise ValueError(f"{name} must have 3 entries (index, row, col), got {len(values)}")
+
+
 @functools.lru_cache(maxsize=2)
-def getAnnotationsByUid(data_dir: str | None = None) -> dict[str, list[AnnotationTuple]]:
-    """Read ``annotations.csv`` once and group its nodules by scan id (``series_uid``)."""
-    csv_path = os.path.join(data_dir or get_luna_data_dir(), "annotations.csv")
+def _load_annotations_by_uid(data_dir: str) -> dict[str, list[AnnotationTuple]]:
+    csv_path = os.path.join(data_dir, "annotations.csv")
     annotations_by_uid: dict[str, list[AnnotationTuple]] = defaultdict(list)
     with open(csv_path, newline="") as csv_file:
         reader = csv.reader(csv_file)
@@ -43,6 +58,14 @@ def getAnnotationsByUid(data_dir: str | None = None) -> dict[str, list[Annotatio
             center_xyz = (float(row[1]), float(row[2]), float(row[3]))
             annotations_by_uid[row[0]].append(AnnotationTuple(center_xyz, float(row[4])))
     return dict(annotations_by_uid)
+
+
+def getAnnotationsByUid(data_dir: str | None = None) -> dict[str, list[AnnotationTuple]]:
+    """Read ``annotations.csv`` once and group its nodules by scan id (``series_uid``)."""
+    return _load_annotations_by_uid(data_dir or get_luna_data_dir())
+
+
+getAnnotationsByUid.cache_clear = _load_annotations_by_uid.cache_clear
 
 
 def addSphere(
@@ -57,6 +80,9 @@ def addSphere(
     voxels are taller than they are wide. Only a small box around the center is
     computed, and parts of the ball outside the scan are ignored.
     """
+    _validate_3d(mask_a.shape, "mask_a.shape")
+    _validate_3d(center_irc, "center_irc")
+    _validate_positive_finite(diameter_mm, "diameter_mm")
     spacing_irc = np.asarray(vxSize_xyz, dtype=np.float64)[::-1]  # mm per voxel along I, R, C
     radius_mm = diameter_mm / 2.0
 
@@ -90,7 +116,7 @@ def buildNoduleMask(
     return mask_a
 
 
-def getCtMask(ct, data_dir: str | None = None) -> np.ndarray:
+def getCtMask(ct: Ct, data_dir: str | None = None) -> np.ndarray:
     """Return the nodule mask for an already loaded ``Ct``, same shape as ``ct.hu_a``.
 
     A scan with no row in ``annotations.csv`` gets an all-``False`` mask.

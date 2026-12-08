@@ -6,6 +6,7 @@ import math
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from pulmonary_cad.data.masks import (
     AnnotationTuple,
@@ -95,3 +96,39 @@ def test_get_ct_mask_uses_the_scan_geometry(tmp_path):
 
     assert mask_a.shape == fake_ct.hu_a.shape
     assert int(mask_a.sum()) == 581
+
+
+def test_annotations_follow_luna_data_dir_changes(tmp_path, monkeypatch):
+    first_dir, second_dir = tmp_path / "first", tmp_path / "second"
+    for folder, uid in ((first_dir, "1.1.1"), (second_dir, "2.2.2")):
+        folder.mkdir()
+        (folder / "annotations.csv").write_text(
+            f"seriesuid,coordX,coordY,coordZ,diameter_mm\n{uid},0.0,0.0,0.0,5.0\n"
+        )
+    getAnnotationsByUid.cache_clear()
+
+    monkeypatch.setenv("LUNA_DATA_DIR", str(first_dir))
+    assert list(getAnnotationsByUid()) == ["1.1.1"]
+    monkeypatch.setenv("LUNA_DATA_DIR", str(second_dir))
+    assert list(getAnnotationsByUid()) == ["2.2.2"]
+
+
+@pytest.mark.parametrize("diameter_mm", [0.0, -3.0, float("nan"), float("inf")])
+def test_sphere_rejects_bad_diameters(diameter_mm):
+    with pytest.raises(ValueError, match="diameter_mm"):
+        addSphere(np.zeros((10, 20, 20), dtype=bool), (5, 10, 10), diameter_mm, VXSIZE_XYZ)
+
+
+def test_sphere_rejects_non_3d_inputs():
+    with pytest.raises(ValueError, match="mask_a.shape"):
+        addSphere(np.zeros((20, 20), dtype=bool), (5, 10, 10), 6.0, VXSIZE_XYZ)
+    with pytest.raises(ValueError, match="center_irc"):
+        addSphere(np.zeros((10, 20, 20), dtype=bool), (10, 10), 6.0, VXSIZE_XYZ)
+
+
+def test_masks_are_exported_from_the_data_package():
+    import pulmonary_cad.data as data
+
+    for name in ("AnnotationTuple", "addSphere", "buildNoduleMask", "getAnnotationsByUid", "getCtMask"):
+        assert name in data.__all__
+        assert getattr(data, name) is not None

@@ -15,6 +15,13 @@ from pulmonary_cad.data.datasets import (
     getCt,
     getCtRawCandidate,
 )
+from pulmonary_cad.data.masks import (
+    AnnotationTuple,
+    addSphere,
+    buildNoduleMask,
+    getAnnotationsByUid,
+    getCtMask,
+)
 
 if TYPE_CHECKING:
     from pulmonary_cad.data.prepcache import warm_candidate_cache
@@ -33,6 +40,11 @@ __all__ = [
     "getCt",
     "getCtRawCandidate",
     "LunaDataset",
+    "AnnotationTuple",
+    "addSphere",
+    "buildNoduleMask",
+    "getAnnotationsByUid",
+    "getCtMask",
     "warm_candidate_cache",
 ]
 
