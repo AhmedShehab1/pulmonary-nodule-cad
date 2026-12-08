@@ -101,6 +101,9 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
     assert default_cfg.comment == "baseline"
     assert default_cfg.runs_dir == env_runs
     assert default_cfg.use_amp is True
+    assert default_cfg.experiment_group == "classifier"
+    assert default_cfg.enable_tensorboard is True
+    assert default_cfg.save_checkpoints is True
 
     boundary_cfg = TrainingConfig(momentum=0.0, val_stride=0)
     assert boundary_cfg.momentum == 0.0
@@ -131,6 +134,12 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
         {"val_stride": -1},
         {"conv_channels": 0},
         {"conv_channels": -4},
+        {"experiment_group": ""},
+        {"experiment_group": "   "},
+        {"experiment_group": "."},
+        {"experiment_group": "../escape"},
+        {"experiment_group": "sub/../escape"},
+        {"experiment_group": "/abs/path"},
     ],
 )
 def test_training_config_rejects_invalid_values(kwargs):
@@ -161,6 +170,10 @@ def test_training_config_from_cli_parity(tmp_path, monkeypatch):
             "16",
             "--comment",
             "exp1",
+            "--experiment-group",
+            "ablation",
+            "--no-tensorboard",
+            "--no-checkpoints",
         ]
     )
     direct_cfg = TrainingConfig(
@@ -172,6 +185,9 @@ def test_training_config_from_cli_parity(tmp_path, monkeypatch):
         val_stride=5,
         conv_channels=16,
         comment="exp1",
+        experiment_group="ablation",
+        enable_tensorboard=False,
+        save_checkpoints=False,
     )
 
     assert cli_cfg == direct_cfg
@@ -197,11 +213,17 @@ def test_training_config_from_cli_last_flag_wins():
             "2",
             "--no-use-amp",
             "--use-amp",
+            "--no-tensorboard",
+            "--tensorboard",
+            "--checkpoints",
+            "--no-checkpoints",
         ]
     )
 
     assert cfg.num_workers == 2
     assert cfg.use_amp is True
+    assert cfg.enable_tensorboard is True
+    assert cfg.save_checkpoints is False
 
 
 def test_training_cli_help_exits_cleanly(capsys):
@@ -223,12 +245,17 @@ def test_training_cli_help_exits_cleanly(capsys):
         "--runs-dir",
         "--use-amp",
         "--no-use-amp",
+        "--experiment-group",
+        "--tensorboard",
+        "--no-tensorboard",
+        "--checkpoints",
+        "--no-checkpoints",
     ):
         assert flag in captured.out
 
 
 def test_trainer_instantiation_sets_run_dir_without_mkdir(tmp_path):
-    """NoduleClassifierTrainer formats run_dir under runs_dir lazily without creating it."""
+    """NoduleClassifierTrainer formats run_dir under experiment_group lazily without creating it."""
     cfg = TrainingConfig(
         epochs=2,
         batch_size=8,
@@ -241,8 +268,20 @@ def test_trainer_instantiation_sets_run_dir_without_mkdir(tmp_path):
     assert trainer.config is cfg
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{2}\.\d{2}\.\d{2}", trainer.run_timestamp)
     assert trainer.run_name == f"{trainer.run_timestamp}_smoke"
-    assert trainer.run_dir == tmp_path / trainer.run_name
+    assert trainer.run_dir == tmp_path / "classifier" / trainer.run_name
     assert not trainer.run_dir.exists()
+
+    custom_cfg = TrainingConfig(
+        comment="ablation_run",
+        runs_dir=tmp_path,
+        experiment_group="baseline_v2",
+    )
+    custom_trainer = NoduleClassifierTrainer(custom_cfg)
+    assert (
+        custom_trainer.run_dir
+        == tmp_path / "baseline_v2" / custom_trainer.run_name
+    )
+    assert not custom_trainer.run_dir.exists()
 
 
 def _write_synthetic_luna_dataset(data_dir: Path) -> None:
@@ -385,6 +424,8 @@ def test_module_cli_invocation_logs_under_package_logger(tmp_path):
             "--runs-dir",
             str(runs_dir),
             "--no-use-amp",
+            "--no-tensorboard",
+            "--no-checkpoints",
         ],
         capture_output=True,
         text=True,

@@ -1,5 +1,9 @@
 """Data loading, coordinate transforms, caching, and dataset utilities for LUNA16."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from pulmonary_cad.data.cache import GzipDisk, getCache
 from pulmonary_cad.data.coordinates import IrcTuple, XyzTuple, irc2xyz, xyz2irc
 from pulmonary_cad.data.ct import Ct
@@ -11,6 +15,9 @@ from pulmonary_cad.data.datasets import (
     getCt,
     getCtRawCandidate,
 )
+
+if TYPE_CHECKING:
+    from pulmonary_cad.data.prepcache import warm_candidate_cache
 
 __all__ = [
     "GzipDisk",
@@ -26,4 +33,14 @@ __all__ = [
     "getCt",
     "getCtRawCandidate",
     "LunaDataset",
+    "warm_candidate_cache",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    if name == "warm_candidate_cache":
+        from pulmonary_cad.data.prepcache import warm_candidate_cache
+
+        globals()["warm_candidate_cache"] = warm_candidate_cache
+        return warm_candidate_cache
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

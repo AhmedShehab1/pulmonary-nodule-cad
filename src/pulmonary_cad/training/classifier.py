@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import logging
+import math
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from tqdm.auto import tqdm
+
+if TYPE_CHECKING:
+    from torch.utils.tensorboard import SummaryWriter
 
 from pulmonary_cad.config import get_runs_dir
 from pulmonary_cad.data.datasets import LunaDataset
@@ -56,6 +61,14 @@ def _aggregate_epoch_metrics(
     return compute_classification_metrics(labels, pos_probs, losses), int(labels.numel())
 
 
+def _close_summary_writer(writer: Any) -> None:
+    """Flush and close a single TensorBoard SummaryWriter."""
+    try:
+        writer.flush()
+    finally:
+        writer.close()
+
+
 class NoduleClassifierTrainer:
     """Coordinates device placement, model, optimizer, AMP, and training loops."""
 
@@ -70,7 +83,7 @@ class NoduleClassifierTrainer:
         runs_dir = (
             self.config.runs_dir if self.config.runs_dir is not None else get_runs_dir()
         )
-        self.run_dir: Path = runs_dir / self.run_name
+        self.run_dir: Path = runs_dir / self.config.experiment_group / self.run_name
 
         self.device: torch.device = (
             device
@@ -81,6 +94,9 @@ class NoduleClassifierTrainer:
         self.optimizer: torch.optim.Optimizer = self.init_optimizer()
 
         self.total_training_samples: int = 0
+        self.trn_writer: SummaryWriter | None = None
+        self.val_writer: SummaryWriter | None = None
+        self.best_val_loss: float = math.inf
         self.amp_enabled: bool = self.config.use_amp and self.device.type == "cuda"
         self.amp_dtype: torch.dtype = (
             torch.bfloat16
@@ -220,10 +236,132 @@ class NoduleClassifierTrainer:
         )
         return metrics
 
+    def _init_tensorboard_writers(self) -> None:
+        """Lazily create train and validation TensorBoard writers under ``run_dir/tb``."""
+        if not self.config.enable_tensorboard:
+            return
+        if self.trn_writer is not None and self.val_writer is not None:
+            return
+
+        from torch.utils.tensorboard import SummaryWriter
+
+        tb_dir = self.run_dir / "tb"
+        trn_dir = tb_dir / "trn"
+        val_dir = tb_dir / "val"
+        trn_dir.mkdir(parents=True, exist_ok=True)
+        val_dir.mkdir(parents=True, exist_ok=True)
+
+        if self.trn_writer is None:
+            self.trn_writer = SummaryWriter(log_dir=str(trn_dir))
+        if self.val_writer is None:
+            self.val_writer = SummaryWriter(log_dir=str(val_dir))
+
+    def _resolve_tensorboard_writer(self, split: str) -> SummaryWriter:
+        """Validate ``split`` and return its initialized TensorBoard writer."""
+        if split not in ("trn", "val"):
+            raise ValueError(
+                f"Unknown metric split {split!r}; expected 'trn' or 'val'."
+            )
+        self._init_tensorboard_writers()
+        writer = self.trn_writer if split == "trn" else self.val_writer
+        assert writer is not None
+        return writer
+
     def log_metrics(self, epoch: int, split: str, metrics: EpochMetrics) -> None:
-        """Log formatted overall and per-class metrics for an epoch split."""
+        """Log formatted metrics to console and finite scalars to TensorBoard."""
         for line in format_metrics_lines(epoch, split, metrics):
             log.info("%s", line)
+
+        if not self.config.enable_tensorboard:
+            return
+
+        writer = self._resolve_tensorboard_writer(split)
+        for tag, value in metrics.to_scalar_dict().items():
+            if math.isfinite(value):
+                writer.add_scalar(
+                    tag,
+                    value,
+                    global_step=self.total_training_samples,
+                )
+        # Flush immediately so network/Drive FUSE mounts persist events each epoch.
+        writer.flush()
+
+    def close_writers(self) -> None:
+        """Flush and close active TensorBoard writers, resetting references to None."""
+        for attr in ("trn_writer", "val_writer"):
+            writer = getattr(self, attr)
+            if writer is None:
+                continue
+            try:
+                _close_summary_writer(writer)
+            finally:
+                setattr(self, attr, None)
+
+    def save_checkpoint(
+        self,
+        path: Path | str,
+        epoch: int,
+        val_metrics: EpochMetrics,
+    ) -> Path:
+        """Atomically save pure state dicts and primitive metadata to ``path``."""
+        target_path = Path(path)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        payload: dict[str, Any] = {
+            "epoch": int(epoch),
+            "total_training_samples": int(self.total_training_samples),
+            "model_state_dict": self.model.state_dict(),
+            "optimizer_state_dict": self.optimizer.state_dict(),
+            "scaler_state_dict": self.scaler.state_dict(),
+            "config": self.config.to_dict(),
+            "val_metrics": val_metrics.to_scalar_dict(),
+        }
+        tmp_path = target_path.with_suffix(".pt.tmp")
+        try:
+            torch.save(payload, tmp_path)
+            os.replace(tmp_path, target_path)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
+        log.info("Saved checkpoint epoch=%d path=%s", epoch, target_path)
+        return target_path
+
+    def load_checkpoint(
+        self,
+        path: Path | str,
+        load_optimizer: bool = True,
+    ) -> dict[str, Any]:
+        """Safely restore model and optional optimizer state using ``weights_only=True``."""
+        checkpoint_path = Path(path)
+        checkpoint: dict[str, Any] = torch.load(
+            checkpoint_path,
+            map_location=self.device,
+            weights_only=True,
+        )
+        self.model.load_state_dict(checkpoint["model_state_dict"])
+        if load_optimizer:
+            if "optimizer_state_dict" in checkpoint:
+                self.optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+            scaler_state = checkpoint.get("scaler_state_dict")
+            if scaler_state:
+                self.scaler.load_state_dict(scaler_state)
+        self.total_training_samples = int(checkpoint["total_training_samples"])
+        log.info(
+            "Loaded checkpoint epoch=%s total_training_samples=%d path=%s",
+            checkpoint.get("epoch"),
+            self.total_training_samples,
+            checkpoint_path,
+        )
+        return checkpoint
+
+    def _save_epoch_checkpoints(self, epoch: int, val_metrics: EpochMetrics) -> None:
+        """Persist ``last.pt`` and update ``best.pt`` when validation loss improves."""
+        if not self.config.save_checkpoints:
+            return
+        ckpt_dir = self.run_dir / "checkpoints"
+        self.save_checkpoint(ckpt_dir / "last.pt", epoch, val_metrics)
+        if math.isfinite(val_metrics.loss_all) and val_metrics.loss_all < self.best_val_loss:
+            self.best_val_loss = val_metrics.loss_all
+            self.save_checkpoint(ckpt_dir / "best.pt", epoch, val_metrics)
 
     def train(self) -> list[dict[str, EpochMetrics]]:
         """Execute configured training and validation epochs and return epoch history."""
@@ -241,14 +379,18 @@ class NoduleClassifierTrainer:
         )
 
         history: list[dict[str, EpochMetrics]] = []
-        for epoch in range(1, self.config.epochs + 1):
-            trn_metrics = self.train_epoch(epoch, train_dl)
-            self.log_metrics(epoch, "trn", trn_metrics)
+        try:
+            for epoch in range(1, self.config.epochs + 1):
+                trn_metrics = self.train_epoch(epoch, train_dl)
+                self.log_metrics(epoch, "trn", trn_metrics)
 
-            val_metrics = self.validate_epoch(epoch, val_dl)
-            self.log_metrics(epoch, "val", val_metrics)
+                val_metrics = self.validate_epoch(epoch, val_dl)
+                self.log_metrics(epoch, "val", val_metrics)
+                self._save_epoch_checkpoints(epoch, val_metrics)
 
-            history.append({"trn": trn_metrics, "val": val_metrics})
+                history.append({"trn": trn_metrics, "val": val_metrics})
+        finally:
+            self.close_writers()
 
         return history
 

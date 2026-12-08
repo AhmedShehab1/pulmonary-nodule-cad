@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import argparse
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 from pulmonary_cad.config import get_runs_dir
 
@@ -31,6 +31,31 @@ def _validate_optimizer_params(lr: float, momentum: float) -> None:
         raise ValueError(
             f"momentum must be finite and in [0.0, 1.0), got {momentum}"
         )
+
+
+def _has_valid_relative_parts(group_path: Path) -> bool:
+    """Return True when ``group_path`` is non-empty, relative, and has no ``..`` parts."""
+    if group_path.is_absolute():
+        return False
+    if not group_path.parts:
+        return False
+    return ".." not in group_path.parts
+
+
+def _validate_experiment_group(value: str) -> str:
+    """Validate a relative subdirectory name for grouping experiment runs."""
+    if not isinstance(value, str):
+        raise ValueError(
+            f"experiment_group must be a string, got {type(value).__name__}"
+        )
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("experiment_group must be a non-empty relative subdirectory.")
+    if not _has_valid_relative_parts(Path(cleaned)):
+        raise ValueError(
+            f"experiment_group must be a safe relative subdirectory, got {value!r}"
+        )
+    return cleaned
 
 
 @dataclass
@@ -61,6 +86,12 @@ class TrainingConfig:
         :func:`pulmonary_cad.config.get_runs_dir` when omitted.
     use_amp:
         Whether automatic mixed precision is enabled when running on CUDA.
+    experiment_group:
+        Relative subdirectory under ``runs_dir`` used to group experiment runs.
+    enable_tensorboard:
+        Whether TensorBoard scalar event logging is active during training.
+    save_checkpoints:
+        Whether ``last.pt`` and ``best.pt`` checkpoints are persisted after validation.
     """
 
     epochs: int = 1
@@ -73,6 +104,9 @@ class TrainingConfig:
     comment: str = "baseline"
     runs_dir: Path | None = None
     use_amp: bool = True
+    experiment_group: str = "classifier"
+    enable_tensorboard: bool = True
+    save_checkpoints: bool = True
 
     def __post_init__(self) -> None:
         for name in ("epochs", "batch_size", "conv_channels"):
@@ -80,10 +114,19 @@ class TrainingConfig:
         for name in ("num_workers", "val_stride"):
             _validate_non_negative_int(getattr(self, name), name)
         _validate_optimizer_params(self.lr, self.momentum)
+        self.experiment_group = _validate_experiment_group(self.experiment_group)
 
         self.runs_dir = (
             get_runs_dir() if self.runs_dir is None else Path(self.runs_dir).expanduser()
         )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize configuration fields into primitive types safe for checkpointing."""
+        payload = asdict(self)
+        return {
+            key: str(val) if isinstance(val, Path) else val
+            for key, val in payload.items()
+        }
 
     @classmethod
     def from_cli(cls, argv: Sequence[str] | None = None) -> TrainingConfig:
@@ -100,15 +143,14 @@ class TrainingConfig:
             comment=args.comment,
             runs_dir=args.runs_dir,
             use_amp=args.use_amp,
+            experiment_group=args.experiment_group,
+            enable_tensorboard=args.enable_tensorboard,
+            save_checkpoints=args.save_checkpoints,
         )
 
 
-def build_arg_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser for classifier training runs."""
-    parser = argparse.ArgumentParser(
-        description="Configure and launch pulmonary nodule classifier training.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
+def _add_runtime_arguments(parser: argparse.ArgumentParser) -> None:
+    """Register optimization, dataset, and model architecture CLI flags."""
     parser.add_argument(
         "--epochs",
         type=int,
@@ -152,6 +194,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Base convolutional channel count for the 3D classifier backbone.",
     )
     parser.add_argument(
+        "--use-amp",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable automatic mixed precision during CUDA training.",
+    )
+
+
+def _add_artifact_arguments(parser: argparse.ArgumentParser) -> None:
+    """Register run grouping, TensorBoard, and checkpoint CLI flags."""
+    parser.add_argument(
         "--comment",
         type=str,
         default="baseline",
@@ -164,9 +216,33 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Base output directory for run artifacts (defaults to LUNA_RUNS_DIR or ./runs).",
     )
     parser.add_argument(
-        "--use-amp",
+        "--experiment-group",
+        type=str,
+        default="classifier",
+        help="Relative subdirectory under runs_dir used to organize runs.",
+    )
+    parser.add_argument(
+        "--tensorboard",
+        dest="enable_tensorboard",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Enable automatic mixed precision during CUDA training.",
+        help="Enable TensorBoard scalar event logging during training.",
     )
+    parser.add_argument(
+        "--checkpoints",
+        dest="save_checkpoints",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable saving last.pt and best.pt checkpoints after validation.",
+    )
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser for classifier training runs."""
+    parser = argparse.ArgumentParser(
+        description="Configure and launch pulmonary nodule classifier training.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    _add_runtime_arguments(parser)
+    _add_artifact_arguments(parser)
     return parser
