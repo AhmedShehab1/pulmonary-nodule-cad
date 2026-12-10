@@ -84,6 +84,16 @@ def _close_summary_writer(writer: Any) -> None:
         writer.close()
 
 
+def _has_native_bf16() -> bool:
+    """Return True only when the active CUDA device has hardware bfloat16 support."""
+    try:
+        return bool(torch.cuda.is_bf16_supported(including_emulation=False))
+    except TypeError:
+        return bool(
+            torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8
+        )
+
+
 class NoduleClassifierTrainer:
     """Coordinates device placement, model, optimizer, AMP, and training loops."""
 
@@ -115,7 +125,7 @@ class NoduleClassifierTrainer:
         self.amp_enabled: bool = self.config.use_amp and self.device.type == "cuda"
         self.amp_dtype: torch.dtype = (
             torch.bfloat16
-            if (self.amp_enabled and torch.cuda.is_bf16_supported())
+            if (self.amp_enabled and _has_native_bf16())
             else torch.float16
         )
         self.scaler: torch.amp.GradScaler = torch.amp.GradScaler(
@@ -128,12 +138,13 @@ class NoduleClassifierTrainer:
         )
         log.info(
             "Initialized NoduleClassifierTrainer run_name=%s run_dir=%s device=%s "
-            "trainable_params=%d amp_enabled=%s config=%s",
+            "trainable_params=%d amp_enabled=%s amp_dtype=%s config=%s",
             self.run_name,
             self.run_dir,
             self.device,
             trainable_params,
             self.amp_enabled,
+            self.amp_dtype,
             self.config,
         )
 
