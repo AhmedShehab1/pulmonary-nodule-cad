@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Act I — The Data Refinery</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono&family=Newsreader:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="txt">
+    <div id="h"></div>
+    <div id="s"></div>
+    <div id="m"></div>
+  </div>
+  <div id="f"></div>
+  <div id="toast">Click or press → to advance · N notes · G overview · ? help</div>
+  <div id="notes">
+    <div id="ct"></div>
+    <div id="nt"></div>
+  </div>
+  <div id="grid"></div>
+  <div id="help">
+    <div>
+      <b>→ / Space / click</b> next beat<br>
+      <b>←</b> previous beat<br>
+      <b>N</b> speaker notes<br>
+      <b>G</b> overview grid<br>
+      <b>?</b> this help<br>
+      <b>Esc</b> close overlays
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

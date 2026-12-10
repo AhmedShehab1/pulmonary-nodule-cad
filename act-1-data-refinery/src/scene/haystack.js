@@ -1,0 +1,51 @@
+import * as THREE from 'three';
+import { AMBER, CANDIDATE_POINT_COUNT, CYAN } from '../config/constants.js';
+import {
+  ADDITIVE_BLENDING,
+  glowTexture,
+  makeMaterial,
+  setGroupOpacity,
+} from '../engine/materials.js';
+
+const NEEDLE_COORDINATES = new Float32Array([
+  -0.83, 0.24, 0,
+  2, 1.2, -1.5,
+  -2.4, -1.4, 1,
+  1.2, -1.8, 2,
+  -1.5, 2, -1,
+  2.6, -0.4, 1.4,
+  0.4, 2.3, 1.8,
+]);
+
+/**
+ * Builds Beat 02's 3,000-point candidate cloud and 7 glowing amber needles.
+ */
+export function createHaystack() {
+  const group = new THREE.Group();
+  const candidatePositions = new Float32Array(CANDIDATE_POINT_COUNT * 3);
+  for (let pointIndex = 0; pointIndex < CANDIDATE_POINT_COUNT; pointIndex++) {
+    new THREE.Vector3()
+      .randomDirection()
+      .multiplyScalar(3.4 * Math.cbrt(Math.random()))
+      .toArray(candidatePositions, pointIndex * 3);
+  }
+
+  const candidateCloud = new THREE.Points(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(candidatePositions, 3)),
+    makeMaterial(THREE.PointsMaterial, { color: CYAN, size: 0.07, map: glowTexture, ...ADDITIVE_BLENDING }, 0.6),
+  );
+  const noduleNeedles = new THREE.Points(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(NEEDLE_COORDINATES, 3)),
+    makeMaterial(THREE.PointsMaterial, { color: AMBER, size: 0.45, map: glowTexture, ...ADDITIVE_BLENDING }),
+  );
+  group.add(candidateCloud, noduleNeedles);
+
+  function update(state, frame) {
+    group.scale.setScalar(state.spread);
+    group.rotation.y = frame.seconds * 0.03;
+    setGroupOpacity(candidateCloud, state.cloud);
+    setGroupOpacity(noduleNeedles, state.needles);
+  }
+
+  return { group, update };
+}
