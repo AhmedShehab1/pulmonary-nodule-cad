@@ -108,22 +108,36 @@ export function createGlassBox(dimensions, color, baseOpacity, extra = {}) {
   );
 }
 
+const LABEL_REFERENCE_WIDTH = 640;
+const LABEL_HEIGHT = 96;
+const LABEL_HORIZONTAL_PADDING = 32;
+const LABEL_FONT = '500 30px "JetBrains Mono", monospace';
+
 /**
- * Renders monospaced text onto a billboarded Three.js sprite.
+ * Renders monospaced text onto a billboarded Three.js sprite sized to the
+ * measured string width while keeping the world-units-per-pixel scale of the
+ * 640 px reference canvas.
  *
  * @param {string} text
  * @param {string} color
- * @param {number} width
+ * @param {number} width - World width of a 640 px reference canvas
  * @param {boolean} [receivesFog=true]
  * @returns {THREE.Sprite}
  */
 export function createLabel(text, color, width, receivesFog = true) {
-  const canvas = createCanvas(640, 96);
+  const canvas = createCanvas(LABEL_REFERENCE_WIDTH, LABEL_HEIGHT);
   const context = canvas.getContext('2d');
-  context.font = '500 30px JetBrains Mono, monospace';
+  context.font = LABEL_FONT;
+  const textWidth = context.measureText(text).width;
+  const canvasWidth = Math.ceil(textWidth) + LABEL_HORIZONTAL_PADDING;
+
+  canvas.width = canvasWidth;
+  context.font = LABEL_FONT;
   context.fillStyle = color;
   context.textAlign = 'center';
-  context.fillText(text, 320, 58);
+  context.fillText(text, canvasWidth / 2, 58);
+
+  const worldPerPixel = width / LABEL_REFERENCE_WIDTH;
   const sprite = new THREE.Sprite(
     makeMaterial(THREE.SpriteMaterial, {
       map: createCanvasTexture(canvas),
@@ -131,7 +145,7 @@ export function createLabel(text, color, width, receivesFog = true) {
       ...ADDITIVE_BLENDING,
     }),
   );
-  sprite.scale.set(width, (width * 96) / 640, 1);
+  sprite.scale.set(canvasWidth * worldPerPixel, LABEL_HEIGHT * worldPerPixel, 1);
   return sprite;
 }
 
