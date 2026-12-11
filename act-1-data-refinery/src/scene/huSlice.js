@@ -1,12 +1,32 @@
 import * as THREE from 'three';
-import { setGroupOpacity } from '../../../presentation/shared/materials.js';
+import { AMBER } from '../../../presentation/shared/constants.js';
+import { ADDITIVE_BLENDING, makeMaterial, setGroupOpacity } from '../../../presentation/shared/materials.js';
 import { HU_SLICE_FRAGMENT_SHADER, HU_SLICE_VERTEX_SHADER } from '../shaders/huSlice.js';
+
+const SLICE_WORLD_SIZE = 6;
+
+function createProtagonistRing(realNodule) {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.15, 0.18, 48),
+    makeMaterial(
+      THREE.MeshBasicMaterial,
+      { color: AMBER, side: THREE.DoubleSide, ...ADDITIVE_BLENDING },
+      0.9,
+    ),
+  );
+  ring.position.set(
+    ((realNodule.pixelX + 0.5) / realNodule.width - 0.5) * SLICE_WORLD_SIZE,
+    (0.5 - (realNodule.pixelY + 0.5) / realNodule.height) * SLICE_WORLD_SIZE,
+    0.01,
+  );
+  return ring;
+}
 
 /**
  * Builds Beat 04's Hounsfield-unit sweep shader plane that transitions from
- * raw scanner glare to the [-1000, +1000] HU clamped slice.
+ * raw scanner range to the [-1000, +1000] HU clipped slice.
  */
-export function createHuSlice({ rawTexture, clampedTexture }) {
+export function createHuSlice({ rawTexture, clampedTexture, realNodule = null }) {
   const group = new THREE.Group();
   const uniforms = {
     rawMap: { value: rawTexture },
@@ -22,11 +42,19 @@ export function createHuSlice({ rawTexture, clampedTexture }) {
     fragmentShader: HU_SLICE_FRAGMENT_SHADER,
   });
   material.userData.baseOpacity = 1;
-  group.add(new THREE.Mesh(new THREE.PlaneGeometry(6, 6), material));
+  group.add(new THREE.Mesh(new THREE.PlaneGeometry(SLICE_WORLD_SIZE, SLICE_WORLD_SIZE), material));
+
+  const noduleRing = realNodule ? createProtagonistRing(realNodule) : null;
+  if (noduleRing) {
+    group.add(noduleRing);
+  }
 
   function update(state) {
     uniforms.sweep.value = state.sweep;
     uniforms.opacity.value = state.slice;
+    if (noduleRing) {
+      noduleRing.material.userData.baseOpacity = 0.35 + 0.65 * state.sweep;
+    }
     setGroupOpacity(group, state.slice);
   }
 

@@ -23,6 +23,9 @@ build/
 /cache/
 *.mhd
 *.raw
+*.zraw
+subset*.zip
+.story_assets_tmp/
 
 # Checkpoints and logs
 /checkpoints/

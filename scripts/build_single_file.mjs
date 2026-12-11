@@ -25,6 +25,12 @@ const CHROME_WOFF2_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const KEPT_UNICODE_SUBSETS = new Set(['latin', 'latin-ext', 'greek']);
 const WEBP_QUALITY = '82';
+const MAX_SINGLE_FILE_BYTES = 8_000_000;
+const RAW_VOLUME_FILE_PATTERN = /\.(mhd|raw|zraw)$/i;
+const IMAGE_MIME_BY_EXT = Object.freeze({
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+});
 
 function parseArgs(argv) {
   const options = { actDir: DEFAULT_ACT_DIR, outFile: DEFAULT_OUT_FILE };
@@ -157,6 +163,80 @@ function embedFallbackImages(actAbsDir) {
   };
 }
 
+function resolveActAssetsDir(actDir, repoRoot) {
+  const match = path.basename(actDir).match(/^act-(\d+)/i);
+  if (!match) {
+    return null;
+  }
+  return path.join(repoRoot, 'presentation', 'assets', `act-${match[1]}`);
+}
+
+function sanitizeManifestForEmbed(manifest) {
+  const sanitized = structuredClone(manifest);
+  if (sanitized.protagonist) {
+    delete sanitized.protagonist.series_uid;
+  }
+  if (sanitized.data_files) {
+    delete sanitized.data_files.mhd_file;
+    delete sanitized.data_files.raw_file;
+  }
+  if (Array.isArray(sanitized.assets)) {
+    sanitized.assets = sanitized.assets.map((entry) => {
+      const cleaned = { ...entry };
+      delete cleaned.series_uid;
+      if (Array.isArray(cleaned.data_files)) {
+        cleaned.data_files = cleaned.data_files.filter((name) => !RAW_VOLUME_FILE_PATTERN.test(name));
+      }
+      return cleaned;
+    });
+  }
+  return sanitized;
+}
+
+function encodeImageDataUri(filePath) {
+  if (!fs.existsSync(filePath)) {
+    return null;
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  const mime = IMAGE_MIME_BY_EXT[ext] || 'image/png';
+  const base64 = fs.readFileSync(filePath).toString('base64');
+  return `data:${mime};base64,${base64}`;
+}
+
+function readOptionalJson(filePath) {
+  if (!fs.existsSync(filePath)) {
+    return null;
+  }
+  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+function embedStoryAssets(actDir, repoRoot) {
+  const assetsDir = resolveActAssetsDir(actDir, repoRoot);
+  const manifestPath = assetsDir ? path.join(assetsDir, 'manifest.json') : null;
+  if (!manifestPath || !fs.existsSync(manifestPath)) {
+    return { scriptSnippet: '', count: 0, payloadBytes: 0 };
+  }
+
+  const rawManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const manifest = sanitizeManifestForEmbed(rawManifest);
+  const candidates = readOptionalJson(path.join(assetsDir, 'beat02_candidates.json'));
+  const images = {
+    beat04Raw: encodeImageDataUri(path.join(assetsDir, 'beat04_hu_raw.png')),
+    beat04Clipped: encodeImageDataUri(path.join(assetsDir, 'beat04_hu_clipped.png')),
+    beat06Atlas: encodeImageDataUri(path.join(assetsDir, 'beat06_crop_atlas.png')),
+  };
+
+  const count =
+    (candidates ? 1 : 0) + Object.values(images).filter((uri) => typeof uri === 'string').length;
+  const payload = { manifest, candidates, images };
+  const scriptSnippet = `window.__EMBEDDED_STORY_ASSETS__=${JSON.stringify(payload)};`;
+  return {
+    scriptSnippet,
+    count,
+    payloadBytes: Buffer.byteLength(scriptSnippet, 'utf8'),
+  };
+}
+
 function readInlinedStylesheets(html, actAbsDir) {
   const linkPattern = /<link\s+[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)["'][^>]*>/gi;
   const chunks = [];
@@ -181,6 +261,7 @@ function assembleSingleFileHtml({
   embeddedFontsCss,
   appCss,
   fallbackSnippet,
+  storyAssetsSnippet,
   bundledJs,
 }) {
   let html = templateHtml;
@@ -190,7 +271,8 @@ function assembleSingleFileHtml({
   html = html.replace(/<script\s+type=["']module["'][^>]*src=["'][^"']+["'][^>]*><\/script>\s*/gi, '');
 
   const combinedCss = escapeInlineTag(`${embeddedFontsCss}\n${appCss}`, 'style');
-  const combinedJs = fallbackSnippet ? `${fallbackSnippet}\n${bundledJs}` : bundledJs;
+  const preamble = [fallbackSnippet, storyAssetsSnippet].filter(Boolean).join('\n');
+  const combinedJs = preamble ? `${preamble}\n${bundledJs}` : bundledJs;
   const safeJs = escapeInlineTag(combinedJs, 'script');
 
   html = html.replace('</head>', () => `  <style>\n${combinedCss}\n  </style>\n</head>`);
@@ -208,6 +290,7 @@ async function main() {
   const templateHtml = fs.readFileSync(indexHtmlPath, 'utf8');
   const appCss = readInlinedStylesheets(templateHtml, actAbsDir);
   const embeddedFallbacks = embedFallbackImages(actAbsDir);
+  const embeddedStoryAssets = embedStoryAssets(actDir, REPO_ROOT);
 
   const [bundledJs, embeddedFonts] = await Promise.all([
     bundlePresentationJs(entryJsPath, REPO_ROOT),
@@ -219,18 +302,27 @@ async function main() {
     embeddedFontsCss: embeddedFonts.css,
     appCss,
     fallbackSnippet: embeddedFallbacks.scriptSnippet,
+    storyAssetsSnippet: embeddedStoryAssets.scriptSnippet,
     bundledJs,
   });
+
+  const sizeBytes = Buffer.byteLength(singleFileHtml, 'utf8');
+  if (sizeBytes >= MAX_SINGLE_FILE_BYTES) {
+    throw new Error(
+      `Single-file HTML exceeds 8 MB limit: ${sizeBytes.toLocaleString('en-US')} bytes.`,
+    );
+  }
 
   fs.mkdirSync(path.dirname(outAbsFile), { recursive: true });
   fs.writeFileSync(outAbsFile, singleFileHtml, 'utf8');
 
-  const sizeBytes = Buffer.byteLength(singleFileHtml, 'utf8');
   const sizeKb = (sizeBytes / 1024).toFixed(1);
   const fallbackKb = (embeddedFallbacks.payloadBytes / 1024).toFixed(1);
+  const storyKb = (embeddedStoryAssets.payloadBytes / 1024).toFixed(1);
   console.log(
     `Built ${path.relative(REPO_ROOT, outAbsFile)} (${sizeKb} KiB, ${sizeBytes} bytes; ` +
-      `${embeddedFonts.faceCount} woff2 faces; ${embeddedFallbacks.count} embedded ${embeddedFallbacks.format} fallbacks = +${fallbackKb} KiB)`,
+      `${embeddedFonts.faceCount} woff2 faces; ${embeddedFallbacks.count} embedded ${embeddedFallbacks.format} fallbacks = +${fallbackKb} KiB; ` +
+      `${embeddedStoryAssets.count} embedded story assets = +${storyKb} KiB)`,
   );
 }
 
