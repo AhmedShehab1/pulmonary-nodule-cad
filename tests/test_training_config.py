@@ -313,7 +313,7 @@ def _write_synthetic_luna_dataset(data_dir: Path) -> None:
     (data_dir / "annotations.csv").write_text(
         "\n".join(annotation_rows) + "\n", encoding="utf-8"
     )
-    (data_dir / "candidates.csv").write_text(
+    (data_dir / config.get_candidates_csv_filename()).write_text(
         "\n".join(candidate_rows) + "\n", encoding="utf-8"
     )
 

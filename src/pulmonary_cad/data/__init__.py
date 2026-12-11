@@ -19,6 +19,7 @@ from pulmonary_cad.data.datasets import (
     getCandidateInfoList,
     getCt,
     getCtRawCandidate,
+    get_raw_cache_scope,
 )
 
 if TYPE_CHECKING:
@@ -37,6 +38,7 @@ __all__ = [
     "Ct",
     "CandidateInfoTuple",
     "RAW_CACHE_SCOPE",
+    "get_raw_cache_scope",
     "getCandidateInfoList",
     "getCt",
     "getCtRawCandidate",

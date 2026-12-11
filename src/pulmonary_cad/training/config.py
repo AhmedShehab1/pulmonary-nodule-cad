@@ -129,8 +129,8 @@ class TrainingConfig:
         by ``series_uid``) is held out for validation. Must be zero or greater.
     balance_ratio:
         Negatives drawn per positive in training batches; ``0`` keeps the natural
-        (about 400:1) class distribution. Validation is never balanced. Must be
-        zero or greater.
+        (about 484:1 on ``candidates_V2.csv``) class distribution. Validation is
+        never balanced. Must be zero or greater.
     epoch_size:
         Training samples per epoch when ``balance_ratio > 0``. Must be strictly
         positive.

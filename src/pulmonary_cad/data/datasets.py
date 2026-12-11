@@ -16,7 +16,11 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from pulmonary_cad.config import get_luna_cache_dir, get_luna_data_dir
+from pulmonary_cad.config import (
+    get_candidates_csv_filename,
+    get_luna_cache_dir,
+    get_luna_data_dir,
+)
 from pulmonary_cad.data.augmentation import AugmentationConfig, augment_candidate
 from pulmonary_cad.data.cache import getCache
 from pulmonary_cad.data.coordinates import IrcTuple
@@ -32,10 +36,29 @@ CandidateInfoTuple = namedtuple(
 )
 
 
-@functools.lru_cache(maxsize=2)
+def get_raw_cache_scope(candidates_filename: str | None = None) -> str:
+    """Return a candidates-versioned diskcache scope directory name.
+
+    Includes the configured candidates CSV stem (for example
+    ``"luna_raw_candidates__candidates_V2"`` vs
+    ``"luna_raw_candidates__candidates"``) so V1 and V2 disk caches — and any
+    legacy unversioned ``"luna_raw_candidates"`` cache — remain strictly isolated.
+    """
+    filename = (
+        candidates_filename
+        if candidates_filename is not None
+        else get_candidates_csv_filename()
+    )
+    stem = os.path.splitext(os.path.basename(filename))[0]
+    safe_stem = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in stem)
+    return f"{RAW_CACHE_SCOPE}__{safe_stem}"
+
+
+@functools.lru_cache(maxsize=4)
 def _load_candidate_info_list(
     require_on_disk: bool,
     data_dir: str,
+    candidates_filename: str,
 ) -> list[CandidateInfoTuple]:
     mhd_files = glob.glob(os.path.join(data_dir, "subset*", "*.mhd"))
     if not mhd_files and require_on_disk:
@@ -56,7 +79,7 @@ def _load_candidate_info_list(
             )
 
     candidate_info_list: list[CandidateInfoTuple] = []
-    candidates_path = os.path.join(data_dir, "candidates.csv")
+    candidates_path = os.path.join(data_dir, candidates_filename)
     with open(candidates_path, "r", newline="") as f:
         reader = csv.reader(f)
         next(reader, None)
@@ -95,7 +118,11 @@ def _load_candidate_info_list(
 
 def getCandidateInfoList(require_on_disk: bool = True) -> list[CandidateInfoTuple]:
     """Load and cache sorted LUNA16 candidate metadata from CSV annotations."""
-    return _load_candidate_info_list(require_on_disk, get_luna_data_dir())
+    return _load_candidate_info_list(
+        require_on_disk,
+        get_luna_data_dir(),
+        get_candidates_csv_filename(),
+    )
 
 
 getCandidateInfoList.cache_clear = _load_candidate_info_list.cache_clear
@@ -115,15 +142,18 @@ getCt.cache_clear = _get_ct_cached.cache_clear
 
 
 @functools.lru_cache(maxsize=4)
-def _get_raw_cache(cache_dir: str):
-    return getCache(RAW_CACHE_SCOPE, cache_dir=cache_dir)
+def _get_raw_cache(cache_dir: str, cache_scope: str):
+    return getCache(cache_scope, cache_dir=cache_dir)
 
 
 @functools.lru_cache(maxsize=4)
-def _get_raw_candidate_fn(cache_dir: str):
-    cache = _get_raw_cache(cache_dir)
+def _get_raw_candidate_fn(cache_dir: str, cache_scope: str):
+    cache = _get_raw_cache(cache_dir, cache_scope)
 
-    @cache.memoize(name="pulmonary_cad.data.datasets.getCtRawCandidate", typed=True)
+    @cache.memoize(
+        name=f"pulmonary_cad.data.datasets.getCtRawCandidate.{cache_scope}",
+        typed=True,
+    )
     def _fetch_raw_candidate(
         series_uid: str,
         center_xyz: tuple[float, ...],
@@ -140,8 +170,8 @@ def getCtRawCandidate(
     center_xyz: Sequence[float],
     width_irc: Sequence[int],
 ) -> tuple[np.ndarray, IrcTuple]:
-    """Fetch a 3D candidate patch using the persistent gzip-compressed disk cache."""
-    fn = _get_raw_candidate_fn(get_luna_cache_dir())
+    """Fetch a 3D candidate patch using the version-isolated gzip disk cache."""
+    fn = _get_raw_candidate_fn(get_luna_cache_dir(), get_raw_cache_scope())
     return fn(series_uid, tuple(center_xyz), tuple(width_irc))
 
 
