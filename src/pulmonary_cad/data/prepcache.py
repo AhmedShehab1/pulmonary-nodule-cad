@@ -10,7 +10,8 @@ from typing import Sequence
 from torch.utils.data import DataLoader
 from tqdm.auto import tqdm
 
-from pulmonary_cad.data.datasets import LunaDataset
+from pulmonary_cad.config import get_candidates_csv_filename
+from pulmonary_cad.data.datasets import LunaDataset, get_raw_cache_scope
 from pulmonary_cad.utils.logging import configure_logging
 
 log = logging.getLogger(
@@ -25,11 +26,15 @@ def warm_candidate_cache(batch_size: int = 1024, num_workers: int = 4) -> int:
     if num_workers < 0:
         raise ValueError(f"num_workers must be non-negative, got {num_workers}")
 
+    candidates_csv = get_candidates_csv_filename()
+    cache_scope = get_raw_cache_scope(candidates_csv)
     dataset = LunaDataset(sortby_str="series_uid")
     total_candidates = len(dataset)
     log.info(
-        "Warming candidate cache for %d candidates (batch_size=%d, num_workers=%d)",
+        "Warming candidate cache for %d candidates (csv=%s, scope=%s, batch_size=%d, num_workers=%d)",
         total_candidates,
+        candidates_csv,
+        cache_scope,
         batch_size,
         num_workers,
     )
