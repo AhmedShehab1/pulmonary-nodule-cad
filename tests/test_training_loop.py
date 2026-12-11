@@ -9,11 +9,13 @@ import pytest
 import torch
 from torch.utils.data import DataLoader, Dataset
 
+from pulmonary_cad.models import NoduleClassifier3D
 from pulmonary_cad.training import (
     EpochMetrics,
     NoduleClassifierTrainer,
     TrainingConfig,
 )
+from pulmonary_cad.training.classifier import _has_native_bf16
 
 
 class SyntheticNoduleDataset(Dataset):
@@ -148,6 +150,106 @@ def test_cpu_amp_disabled_and_empty_dataloader_guard(tmp_path):
         trainer.train_epoch(1, empty_dl)
     with pytest.raises(ValueError, match="Validation DataLoader yielded zero batches"):
         trainer.validate_epoch(1, empty_dl)
+
+
+def test_has_native_bf16_requires_hardware_support(monkeypatch):
+    """_has_native_bf16 passes including_emulation=False and rejects emulated bf16."""
+    seen_kwargs: list[dict[str, bool]] = []
+
+    def emulated_only_bf16(*, including_emulation: bool = True) -> bool:
+        seen_kwargs.append({"including_emulation": including_emulation})
+        return including_emulation
+
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", emulated_only_bf16)
+    assert _has_native_bf16() is False
+    assert seen_kwargs == [{"including_emulation": False}]
+
+    monkeypatch.setattr(
+        torch.cuda,
+        "is_bf16_supported",
+        lambda *, including_emulation=True: True,
+    )
+    assert _has_native_bf16() is True
+
+
+@pytest.mark.parametrize(
+    ("cuda_available", "capability", "expected"),
+    [
+        (False, (8, 0), False),
+        (True, (7, 5), False),
+        (True, (8, 0), True),
+        (True, (8, 9), True),
+    ],
+)
+def test_has_native_bf16_legacy_pytorch_fallback(
+    monkeypatch,
+    cuda_available: bool,
+    capability: tuple[int, int],
+    expected: bool,
+):
+    """Older PyTorch without including_emulation falls back to CUDA compute capability >= 8."""
+
+    def legacy_is_bf16_supported() -> bool:
+        return True
+
+    def fake_capability() -> tuple[int, int]:
+        if not cuda_available:
+            raise AssertionError("get_device_capability should not run without CUDA")
+        return capability
+
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", legacy_is_bf16_supported)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda_available)
+    monkeypatch.setattr(torch.cuda, "get_device_capability", fake_capability)
+    assert _has_native_bf16() is expected
+
+
+@pytest.mark.parametrize(
+    ("native_bf16", "expected"),
+    [
+        (False, (torch.float16, True)),
+        (True, (torch.bfloat16, False)),
+    ],
+)
+def test_cuda_amp_dtype_selection_uses_native_bf16_only(
+    tmp_path,
+    monkeypatch,
+    native_bf16: bool,
+    expected: tuple[torch.dtype, bool],
+):
+    """CUDA trainer picks fp16 + GradScaler on emulated-bf16 GPUs and bf16 on native hardware."""
+    expected_dtype, expected_scaler_enabled = expected
+    real_grad_scaler = torch.amp.GradScaler
+    scaler_enabled_flags: list[bool] = []
+
+    def fake_grad_scaler(device: str, *, enabled: bool = True):
+        assert device == "cuda"
+        scaler_enabled_flags.append(enabled)
+        return real_grad_scaler("cuda", enabled=False)
+
+    def fake_bf16_supported(*, including_emulation: bool = True) -> bool:
+        return True if including_emulation else native_bf16
+
+    monkeypatch.setattr(
+        NoduleClassifierTrainer,
+        "init_model",
+        lambda self: NoduleClassifier3D(conv_channels=4),
+    )
+    monkeypatch.setattr(torch.amp, "GradScaler", fake_grad_scaler)
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", fake_bf16_supported)
+
+    cfg = TrainingConfig(
+        epochs=1,
+        batch_size=4,
+        num_workers=0,
+        conv_channels=4,
+        runs_dir=tmp_path,
+        use_amp=True,
+    )
+    trainer = NoduleClassifierTrainer(cfg, device=torch.device("cuda"))
+
+    assert trainer.amp_enabled is True
+    assert trainer.amp_dtype is expected_dtype
+    assert scaler_enabled_flags == [expected_scaler_enabled]
 
 
 def test_end_to_end_train_and_zero_positive_validation(tmp_path, monkeypatch, caplog):

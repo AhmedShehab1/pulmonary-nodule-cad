@@ -104,6 +104,7 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
     assert default_cfg.experiment_group == "classifier"
     assert default_cfg.enable_tensorboard is True
     assert default_cfg.save_checkpoints is True
+    assert default_cfg.checkpoint_metric == "f1"
 
     boundary_cfg = TrainingConfig(momentum=0.0, val_stride=0)
     assert boundary_cfg.momentum == 0.0
@@ -140,6 +141,8 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
         {"experiment_group": "../escape"},
         {"experiment_group": "sub/../escape"},
         {"experiment_group": "/abs/path"},
+        {"checkpoint_metric": "accuracy"},
+        {"checkpoint_metric": ""},
     ],
 )
 def test_training_config_rejects_invalid_values(kwargs):
@@ -174,6 +177,8 @@ def test_training_config_from_cli_parity(tmp_path, monkeypatch):
             "ablation",
             "--no-tensorboard",
             "--no-checkpoints",
+            "--checkpoint-metric",
+            "auc",
         ]
     )
     direct_cfg = TrainingConfig(
@@ -188,6 +193,7 @@ def test_training_config_from_cli_parity(tmp_path, monkeypatch):
         experiment_group="ablation",
         enable_tensorboard=False,
         save_checkpoints=False,
+        checkpoint_metric="auc",
     )
 
     assert cli_cfg == direct_cfg
@@ -250,6 +256,7 @@ def test_training_cli_help_exits_cleanly(capsys):
         "--no-tensorboard",
         "--checkpoints",
         "--no-checkpoints",
+        "--checkpoint-metric",
     ):
         assert flag in captured.out
 
@@ -285,39 +292,29 @@ def test_trainer_instantiation_sets_run_dir_without_mkdir(tmp_path):
 
 
 def _write_synthetic_luna_dataset(data_dir: Path) -> None:
-    """Create a minimal on-disk LUNA16 scan and CSV fixture for subprocess CLI tests."""
+    """Create a minimal two-scan LUNA16 fixture so a patient-level split keeps both sides."""
     subset_dir = data_dir / "subset0"
     subset_dir.mkdir(parents=True, exist_ok=True)
-    series_uid = "synth_uid_001"
+    series_uids = ("synth_uid_001", "synth_uid_002")
 
     img = sitk.Image([48, 48, 32], sitk.sitkInt16)
     img.SetOrigin((0.0, 0.0, 0.0))
     img.SetSpacing((1.0, 1.0, 1.0))
-    sitk.WriteImage(img, str(subset_dir / f"{series_uid}.mhd"))
+    for series_uid in series_uids:
+        sitk.WriteImage(img, str(subset_dir / f"{series_uid}.mhd"))
+
+    annotation_rows = ["seriesuid,coordX,coordY,coordZ,diameter_mm"]
+    candidate_rows = ["seriesuid,coordX,coordY,coordZ,class"]
+    for series_uid in series_uids:
+        annotation_rows.append(f"{series_uid},24.0,24.0,16.0,6.0")
+        candidate_rows.append(f"{series_uid},24.0,24.0,16.0,1")
+        candidate_rows.append(f"{series_uid},18.0,18.0,16.0,0")
 
     (data_dir / "annotations.csv").write_text(
-        "\n".join(
-            [
-                "seriesuid,coordX,coordY,coordZ,diameter_mm",
-                f"{series_uid},24.0,24.0,16.0,6.0",
-                f"{series_uid},20.0,20.0,16.0,5.0",
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
+        "\n".join(annotation_rows) + "\n", encoding="utf-8"
     )
-    (data_dir / "candidates.csv").write_text(
-        "\n".join(
-            [
-                "seriesuid,coordX,coordY,coordZ,class",
-                f"{series_uid},24.0,24.0,16.0,1",
-                f"{series_uid},20.0,20.0,16.0,1",
-                f"{series_uid},22.0,22.0,16.0,0",
-                f"{series_uid},18.0,18.0,16.0,0",
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
+    (data_dir / config.get_candidates_csv_filename()).write_text(
+        "\n".join(candidate_rows) + "\n", encoding="utf-8"
     )
 
 

@@ -1,9 +1,30 @@
-"""Environment-aware path configuration for LUNA16 CT data, caching, and run outputs."""
+"""Environment-aware path and dataset configuration for LUNA16 CT data and runs."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
+
+# Single-line switch between LUNA16 candidate CSV versions:
+#   - "candidates_V2.csv" (default; LUNA16 recommended, detects 1,166 / 1,186 nodules)
+#   - "candidates.csv"    (legacy V1; detects 1,120 / 1,186 nodules)
+CANDIDATES_CSV_FILENAME: str = "candidates_V2.csv"
+
+
+def get_candidates_csv_filename() -> str:
+    """Return the configured LUNA16 candidates CSV filename.
+
+    Checks the ``LUNA_CANDIDATES_CSV`` environment variable first so callers can
+    switch versions (for example to ``candidates.csv``) without editing code;
+    otherwise returns :data:`CANDIDATES_CSV_FILENAME`.
+    """
+    env_filename = os.environ.get("LUNA_CANDIDATES_CSV", "").strip()
+    filename = env_filename or CANDIDATES_CSV_FILENAME
+    if not filename or os.path.basename(filename) != filename:
+        raise ValueError(
+            f"Candidates CSV filename must be a plain filename, got {filename!r}"
+        )
+    return filename
 
 
 def get_luna_data_dir() -> str:
