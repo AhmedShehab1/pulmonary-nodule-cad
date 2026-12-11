@@ -26,9 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, Sequence
 
-from pulmonary_cad.config import get_luna_data_dir
+from pulmonary_cad.config import get_candidates_csv_filename, get_luna_data_dir
 from pulmonary_cad.data.datasets import (
-    RAW_CACHE_SCOPE,
     CandidateInfoTuple,
     _get_ct_cached,
     _get_raw_cache,
@@ -36,6 +35,7 @@ from pulmonary_cad.data.datasets import (
     getCandidateInfoList,
     getCt,
     getCtRawCandidate,
+    get_raw_cache_scope,
 )
 
 DEFAULT_WIDTH_IRC = (32, 48, 48)
@@ -152,10 +152,11 @@ def isolated_cache_dir(cache_dir: Path | None, keep_cache: bool) -> Iterator[Pat
 
     prev_cache_env = os.environ.get("LUNA_CACHE_DIR")
     os.environ["LUNA_CACHE_DIR"] = str(resolved)
+    cache_scope = get_raw_cache_scope()
     try:
         yield resolved
     finally:
-        _get_raw_cache(str(resolved)).close()
+        _get_raw_cache(str(resolved), cache_scope).close()
         clear_memory_caches()
         if prev_cache_env is None:
             os.environ.pop("LUNA_CACHE_DIR", None)
@@ -289,6 +290,8 @@ def format_summary_table(report: dict) -> str:
             f"Uncached-shuffled / Warm-shuffled speedup: {speedups['uncached_shuffled_vs_warm']:.2f}x"
         )
     disk = report["cache_disk"]
+    cfg = report["config"]
+    lines.append(f"Candidates CSV / cache scope            : {cfg['candidates_csv']} / {cfg['cache_scope']}")
     lines.append(
         f"Gzip FanoutCache size (64 shards)       : {disk['total_mib']:.2f} MiB "
         f"({disk['kib_per_candidate']:.1f} KiB/candidate)"
@@ -328,7 +331,8 @@ def _assemble_report(args: argparse.Namespace, data: BenchmarkMeasurements) -> d
             "luna_data_dir": get_luna_data_dir(),
         },
         "config": {
-            "cache_scope": RAW_CACHE_SCOPE,
+            "candidates_csv": get_candidates_csv_filename(),
+            "cache_scope": get_raw_cache_scope(),
             "cache_backend": "diskcache.FanoutCache(disk=GzipDisk, shards=64, size_limit=3e11)",
             "ct_ram_cache": "_get_ct_cached @functools.lru_cache(maxsize=1, typed=True)",
             "num_candidates": data.selected_count,

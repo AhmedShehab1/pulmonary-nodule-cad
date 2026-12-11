@@ -23,14 +23,14 @@
 
 ## Integrity Rules
 - **No hand-typed metrics**: Every number on screen or in notes must trace to a repo file, a notebook output, or a cited source.
-- **Act II metric honesty**: On `candidates.csv` (V1), positive candidate prevalence is ~0.25% (`1,351 / 551,065`). Never headline raw accuracy — report sensitivity (recall), precision / PR-AUC, F1, or FROC on a **patient/series-level split** (`_split_by_series`). Always state the **V1 recall ceiling** when reporting sensitivity: per the LUNA16 data page (`luna16.grand-challenge.org/Data/`), the V1 candidate list detects `1,120 / 1,186` annotated nodules (~94.4%), capping nodule-level recall at roughly 94% for any model that only classifies candidates. List **switching to V2 candidates** (`candidates_V2.csv`, detecting `1,166 / 1,186` ≈ 98.3%) as an optional future improvement, not as done.
+- **Act II metric honesty**: On `candidates_V2.csv`, positive candidate prevalence is **`1,557 / 754,975` ≈ `0.21%`** (`0.2062%`, roughly **`484:1`** negatives to positives). Never headline raw accuracy — report sensitivity (recall), precision / PR-AUC, F1, or FROC on a **patient/series-level split** (`_split_by_series`: 89 validation scans / 799 training scans at `val_stride = 10`). Always state the **V2 recall ceiling** when reporting sensitivity: per the LUNA16 data page (`luna16.grand-challenge.org/Data/`), `candidates_V2.csv` detects `1,166 / 1,186` annotated nodules (~98.3%, vs `1,120 / 1,186` ≈ 94.4% for V1), so the candidate list itself caps recall near 98% for any model that only classifies candidates.
 - **Act III ground truth**: State explicitly on screen and in notes what ground-truth mask definition is used before presenting any segmentation or end-to-end scores.
 
 ## Credits Slide Requirement
 Every public deck cut must include a credits/disclaimer line or slide citing:
-- **LUNA16** (CC BY 4.0)
+- **LUNA16** (`candidates_V2.csv`, `annotations.csv`, 888 CT scans — CC BY 4.0)
 - **LIDC-IDRI** (CC BY 3.0)
-- **Stevens, Antiga & Viehmann**, *Deep Learning with PyTorch* (Manning), where pipeline patterns or cited benchmarks originate
+- **Stevens, Antiga & Viehmann**, *Deep Learning with PyTorch* (Manning), where pipeline patterns or cited benchmarks originate (note: the book's walkthrough uses V1 `candidates.csv`, while our pipeline uses V2 `candidates_V2.csv`)
 - Disclaimer: **"Research prototype, not a diagnostic tool."**
 
 ---
@@ -42,13 +42,13 @@ Every public deck cut must include a credits/disclaimer line or slide citing:
 | ID | One-Sentence Message | Evidence Source | Status |
 | --- | --- | --- | --- |
 | 01 | Raw LUNA16 MetaIO scans (888 scans, 10 subsets) enter the refinery to become `(1, 32, 48, 48)` tensors. | LUNA16 data spec; `src/pulmonary_cad/data/ct.py`; `notebooks/01_data_exploration.ipynb` (subset0 = 89 scans) | Verified |
-| 02 | Almost every voxel and candidate is noise — only a tiny fraction are positive candidates, and multiple can hit one nodule. | LUNA16 V1 `candidates.csv` (551,065 / 1,351; 1,120/1,186 ≈ 94.4% recall ceiling per LUNA16 data page); Stevens et al. Ch. 10 (99.9999%) | Verified (LUNA16 V1 spec; Drive CSV sanity-check optional) |
-| 03 | Candidate coordinates and radiologist diameters live in two CSVs and are stitched by a per-axis `Δ ≤ diameter/4` box check. | `src/pulmonary_cad/data/datasets.py` (`_load_candidate_info_list`, `lru_cache(maxsize=2)`); LUNA16 `candidates.csv` (V1) & `annotations.csv` (1,186) | Verified (LUNA16 V1 spec; Drive CSV sanity-check optional) |
+| 02 | Almost every voxel and candidate is noise — only 1,557 of 754,975 V2 candidates (0.2062%) are positive, and several can hit one nodule. | Real `candidates_V2.csv` (754,975 / 1,557 / 888 series) & `annotations.csv` (1,186 / 601 series); LUNA16 data page (1,166/1,186 ≈ 98.3% V2 ceiling); Stevens et al. Ch. 10 (99.9999%) | Verified |
+| 03 | `candidates_V2.csv` (754,975 rows) and `annotations.csv` (1,186 annotated nodules) are stitched by a per-axis `Δ ≤ diameter/4` box check. | `src/pulmonary_cad/data/datasets.py` (`_load_candidate_info_list`, `lru_cache(maxsize=4)`); real `candidates_V2.csv` & `annotations.csv` | Verified |
 | 04 | Clipping CT intensities to `[-1000, +1000]` HU removes out-of-FOV markers and bone/metal glare while preserving soft tissue. | `src/pulmonary_cad/data/ct.py:34` (`ct_a.clip(-1000, 1000, ct_a)`); procedural slice labeled illustration | Verified (procedural illustration) |
 | 05 | Patient millimeter coordinates (`_xyz`, LPS) map to anisotropic voxel indices (`_irc`) via origin, spacing, and direction cosines. | `src/pulmonary_cad/data/coordinates.py` (`xyz2irc`, `irc2xyz`); `tests/test_coordinates.py` | Verified |
-| 06 | `LunaDataset` crops a clamped `(1, 32, 48, 48)` float32 patch around each candidate and returns `(candidate_t, pos_t, series_uid, center_irc)`. | `src/pulmonary_cad/data/datasets.py:280-308`; `notebooks/02_train_classifier.ipynb:482` | Verified |
-| 07 | Two-tier caching (`_get_ct_cached` `lru_cache(maxsize=1, typed=True)` + gzip `FanoutCache`) pays the full-CT read cost once so training reads 73,728-value (`~2¹⁶`) crops instead of `~2²⁵`-value volumes. | `src/pulmonary_cad/data/cache.py`; `datasets.py`; `prepcache.py`; ~50× speedup cited to Stevens et al. Ch. 10 (gzip caveat noted; `scripts/benchmark_cache.py`) | Verified (speedup cited; Colab benchmark ready) |
-| 08 | Validation holds out every 10th CT scan (`sorted(series_uids)[::10]`, equal-size scan cubes) so no patient/scan leaks across train and validation. | `src/pulmonary_cad/data/datasets.py:164-177` on `main` (`_split_by_series`); `tests/test_checkpoints_and_tb.py:377` | Verified against `main` |
+| 06 | `LunaDataset` crops a clamped `(1, 32, 48, 48)` float32 patch around each candidate and returns `(candidate_t, pos_t, series_uid, center_irc)`. | `src/pulmonary_cad/data/datasets.py:310-338` | Verified |
+| 07 | Two-tier caching (`_get_ct_cached` `lru_cache(maxsize=1, typed=True)` + gzip `FanoutCache` in scope `luna_raw_candidates__candidates_V2`) pays the full-CT read cost once so training reads 73,728-value (`~2¹⁶`) crops instead of `~2²⁵`-value volumes. | `src/pulmonary_cad/data/cache.py`; `datasets.py`; `prepcache.py`; ~50× speedup cited to Stevens et al. Ch. 10 (gzip caveat noted; `scripts/benchmark_cache.py`) | Verified (speedup cited; Colab V2 benchmark ready) |
+| 08 | Validation holds out every 10th CT scan (`sorted(series_uids)[::10]`: 89 val / 799 train; 28 of 888 scans shown) so no patient/scan leaks across train and validation. | `src/pulmonary_cad/data/datasets.py` (`_split_by_series`); `tests/test_checkpoints_and_tb.py` | Verified |
 | 09 | Act I is complete; Acts II (Classification) and III (Full-CT Segmentation) remain locked portals with zero fabricated metrics. | Act I scope boundary | Verified |
 
 ### Act II — Nodule Classification *(Owner: TBD)*
