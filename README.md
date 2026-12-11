@@ -7,10 +7,11 @@
 - **Environment-aware configuration (`pulmonary_cad.config`)**: Resolves `LUNA_DATA_DIR`, `LUNA_CACHE_DIR`, `LUNA_RUNS_DIR`, and the active candidate CSV (`CANDIDATES_CSV_FILENAME`, defaulting to `candidates_V2.csv`, overridable via `LUNA_CANDIDATES_CSV`) automatically for local workstations or Google Colab (`/content/luna16`, `/content/cache`, and `/content/drive/MyDrive/luna16_runs`).
 - **Patient-to-voxel coordinate geometry (`pulmonary_cad.data.coordinates`)**: Bidirectional transforms (`xyz2irc` and `irc2xyz`) accounting for CT scan origin, anisotropic voxel spacing, and 3D direction cosine matrices.
 - **CT volume loading & Hounsfield Unit normalization (`pulmonary_cad.data.ct`)**: Loads `.mhd`/`.raw` scans across LUNA16 `subset0`–`subset9` via SimpleITK, clips intensities to `[-1000, 1000]` HU, and extracts 3D candidate patches with boundary clamping.
-- **Persistent compressed patch caching & PyTorch Dataset (`pulmonary_cad.data.cache`, `pulmonary_cad.data.datasets`)**: Sharded `diskcache.FanoutCache` with gzip binary compression (`GzipDisk`) in candidates-versioned cache scopes (`luna_raw_candidates__candidates_V2`), LUNA16 CSV annotation matching (`getCandidateInfoList`), and `LunaDataset` returning `(1, 32, 48, 48)` float32 candidate tensors.
+- **Persistent compressed patch caching & patient-level Dataset (`pulmonary_cad.data.cache`, `pulmonary_cad.data.datasets`, `pulmonary_cad.data.prepcache`)**: Sharded `diskcache.FanoutCache` with gzip binary compression (`GzipDisk`) in candidates-versioned cache scopes (`luna_raw_candidates__candidates_V2`), LUNA16 CSV annotation matching (`getCandidateInfoList`), patient-level series validation splitting (`_split_by_series` so all candidates from a CT scan stay in the same split), and `LunaDataset` returning `(1, 32, 48, 48)` float32 candidate tensors.
+- **Class-balanced sampling & training-only 3D augmentation (`pulmonary_cad.data.datasets`, `pulmonary_cad.data.augmentation`)**: Configurable negative-to-positive training interleaving (`--balance-ratio`, `--epoch-size`) with per-epoch pool reshuffling, and 3D training-only affine + intensity augmentation (`--augmented` preset with per-transform overrides `--augment-flip`, `--augment-offset`, `--augment-scale`, `--augment-rotate`, `--augment-noise`).
 - **Candidate visualization (`pulmonary_cad.visualization.slices`)**: `findPositiveSamples` and `showCandidate` for inspecting orthogonal full-CT views alongside zoomed axial nodule slices.
 - **3D CNN nodule classifier (`pulmonary_cad.models`)**: `Conv3dBlock` and `NoduleClassifier3D` featuring 3D batch-normalized input conditioning, four downsampling stages, dynamic flattened head sizing from `input_shape`, Kaiming normal weight initialization with zero biases, and `(logits, probabilities)` outputs.
-- **Training orchestration & per-class metrics (`pulmonary_cad.training`, `pulmonary_cad.utils.logging`)**: Validated `TrainingConfig` and CLI entry point (`pulmonary-cad-train` / `python -m pulmonary_cad.training.classifier`), idempotent package logging, `NoduleClassifierTrainer` with device selection, SGD optimization, lazy `DataLoader` factories, CUDA AMP (`bfloat16`/`float16` + `GradScaler`), per-epoch training/validation loops, and pure CPU `EpochMetrics` / `compute_classification_metrics()` with zero-count class guards.
+- **Training orchestration, metrics & TensorBoard diagnostics (`pulmonary_cad.training`, `pulmonary_cad.utils.logging`)**: Validated `TrainingConfig` and CLI entry point (`pulmonary-cad-train` / `python -m pulmonary_cad.training.classifier`), idempotent package logging, `NoduleClassifierTrainer` with device selection, SGD optimization, lazy `DataLoader` factories, hardware-only `bfloat16` CUDA AMP (falling back to `float16` + `GradScaler` when native `bfloat16` is unavailable), atomic checkpointing (`last.pt` and `best.pt` via `--checkpoint-metric {f1,recall,auc,loss}`), pure CPU `EpochMetrics` (`pr/precision`, `pr/recall`, `pr/f1`, `roc/auc` plus per-class loss/accuracy with zero-count guards), and TensorBoard PR curves (`pr/curve`) and split positive-probability histograms (`prob/pos`, `prob/neg`).
 
 ## Dataset & Candidate Version (`candidates_V2.csv`)
 
@@ -35,10 +36,12 @@ pulmonary-nodule-cad/
 │       ├── config.py
 │       ├── data/
 │       │   ├── __init__.py
+│       │   ├── augmentation.py
 │       │   ├── cache.py
 │       │   ├── coordinates.py
 │       │   ├── ct.py
-│       │   └── datasets.py
+│       │   ├── datasets.py
+│       │   └── prepcache.py
 │       ├── models/
 │       │   ├── __init__.py
 │       │   └── classifier.py
@@ -57,6 +60,10 @@ pulmonary-nodule-cad/
 │   ├── 01_data_exploration.ipynb
 │   └── 02_train_classifier.ipynb
 ├── tests/
+│   ├── test_augmentation.py
+│   ├── test_balanced_sampling.py
+│   ├── test_candidates_v2.py
+│   ├── test_checkpoints_and_tb.py
 │   ├── test_classifier_model.py
 │   ├── test_coordinates.py
 │   ├── test_metrics.py
@@ -101,7 +108,30 @@ pulmonary-nodule-cad/
    python -m pulmonary_cad.training.classifier --epochs 1 --batch-size 32
    ```
 
+## Classifier Experiments
+
+Compare unbalanced baselines, 1:1 class-balanced sampling, and 3D training-only augmentation directly from the CLI (all runs log scalars, `pr/curve`, `prob/pos`, and `prob/neg` to TensorBoard under `$LUNA_RUNS_DIR`):
+
+```bash
+# Unbalanced baseline
+python -m pulmonary_cad.training.classifier \
+  --balance-ratio 0 --epochs 3 --batch-size 64 --num-workers 6 \
+  --comment unbalanced_baseline
+
+# 1:1 balanced sampling
+python -m pulmonary_cad.training.classifier \
+  --balance-ratio 1 --epoch-size 50000 --epochs 10 --batch-size 64 --num-workers 6 \
+  --checkpoint-metric f1 --comment balanced_only
+
+# 1:1 balanced sampling + standard 3D augmentation preset
+python -m pulmonary_cad.training.classifier \
+  --balance-ratio 1 --augmented --epoch-size 50000 --epochs 15 --batch-size 64 --num-workers 6 \
+  --checkpoint-metric f1 --comment balanced_aug
+```
+
+Override individual transforms on top of `--augmented` (or enable a single transform without `--augmented`) using `--augment-flip`, `--augment-offset`, `--augment-scale`, `--augment-rotate`, and `--augment-noise` (for example, `--augmented --augment-noise 0.0`).
+
 ## Google Colab Setup
 
 1. Open [notebooks/01_data_exploration.ipynb](notebooks/01_data_exploration.ipynb) to stage LUNA16 subsets from Google Drive onto Colab's local SSD (`/content/luna16`), index candidates, and inspect orthogonal CT slices.
-2. Open [notebooks/02_train_classifier.ipynb](notebooks/02_train_classifier.ipynb) to verify GPU/runtime availability, inspect `NoduleClassifier3D` and `NoduleClassifierTrainer`, and run classifier training epochs.
+2. Open [notebooks/02_train_classifier.ipynb](notebooks/02_train_classifier.ipynb) to stage configurable subsets, warm the local SSD cache, run balanced + augmented smoke tests or CLI ablation presets, verify checkpoint reload parity, and inspect TensorBoard scalars, PR curves, and probability histograms.
