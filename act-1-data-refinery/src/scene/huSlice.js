@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { setGroupOpacity } from '../engine/materials.js';
+import { setGroupOpacity } from '../../../presentation/shared/materials.js';
 import { HU_SLICE_FRAGMENT_SHADER, HU_SLICE_VERTEX_SHADER } from '../shaders/huSlice.js';
 
 /**

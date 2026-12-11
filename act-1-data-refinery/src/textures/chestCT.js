@@ -1,5 +1,5 @@
 import { CT_SIZE, LUNGS, NODULE_PIXEL } from '../config/constants.js';
-import { createCanvas, createCanvasTexture } from '../engine/materials.js';
+import { createCanvas, createCanvasTexture } from '../../../presentation/shared/materials.js';
 
 const RAW_ARTIFACT_HOTSPOTS = [
   [256, 362, 1],

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { AMBER, CANDIDATE_POINT_COUNT, CYAN } from '../config/constants.js';
+import { AMBER, CYAN } from '../../../presentation/shared/constants.js';
 import {
   ADDITIVE_BLENDING,
   glowTexture,
   makeMaterial,
   setGroupOpacity,
-} from '../engine/materials.js';
+} from '../../../presentation/shared/materials.js';
+import { CANDIDATE_POINT_COUNT } from '../config/constants.js';
 
 const NEEDLE_COORDINATES = new Float32Array([
   -0.83, 0.24, 0,

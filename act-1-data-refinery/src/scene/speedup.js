@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import {
   AMBER,
-  CROP_STREAM_COUNT,
   CYAN,
   HEX_AMBER,
   HEX_CYAN,
-} from '../config/constants.js';
+} from '../../../presentation/shared/constants.js';
 import {
   createEdges,
   createGlassBox,
   createLabel,
   makeMaterial,
   setGroupOpacity,
-} from '../engine/materials.js';
+} from '../../../presentation/shared/materials.js';
+import { CROP_STREAM_COUNT } from '../config/constants.js';
 
 function createMonolith() {
   const monolith = new THREE.Group();

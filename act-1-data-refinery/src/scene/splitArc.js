@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { AMBER, CYAN, HEX_AMBER, SPLIT_CUBE_COUNT } from '../config/constants.js';
+import { AMBER, CYAN, HEX_AMBER } from '../../../presentation/shared/constants.js';
 import {
   createEdges,
   createGlassBox,
   createLabel,
   setGroupOpacity,
-} from '../engine/materials.js';
+} from '../../../presentation/shared/materials.js';
+import { SPLIT_CUBE_COUNT } from '../config/constants.js';
 
 /**
  * Builds Beat 08's sorted arc of 28 candidate cubes where every 10th cube

@@ -9,7 +9,7 @@ import {
   CYAN,
   FILL_LIGHT_COLOR,
   FOG_COLOR,
-} from '../config/constants.js';
+} from './constants.js';
 
 const NODULE_LIGHT_OFFSET = new THREE.Vector3(0.3, 0.3, 0.9);
 
@@ -65,8 +65,7 @@ export function createStage(canvas) {
   resize();
 
   /**
-   * Positions and scales the amber point light from the nodule's world coords.
-   * Must be called after `ctStack.update()` populates `frame.noduleWorldPosition`.
+   * Positions and scales the amber point light from the protagonist nodule's world coords.
    *
    * @param {THREE.Vector3} noduleWorldPosition
    * @param {number} noduleOpacity

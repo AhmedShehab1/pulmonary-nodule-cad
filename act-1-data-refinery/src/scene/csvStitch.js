@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AMBER, HEX_AMBER } from '../config/constants.js';
+import { AMBER, HEX_AMBER } from '../../../presentation/shared/constants.js';
 import {
   ADDITIVE_BLENDING,
   createCanvas,
@@ -8,7 +8,7 @@ import {
   createLabel,
   makeMaterial,
   setGroupOpacity,
-} from '../engine/materials.js';
+} from '../../../presentation/shared/materials.js';
 
 const LASER_COUNT = 6;
 

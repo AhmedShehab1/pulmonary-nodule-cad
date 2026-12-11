@@ -1,19 +1,18 @@
 import * as THREE from 'three';
-import {
-  AMBER,
-  CROP_DEPTH,
-  CROP_PULL_TARGET,
-  CROP_SLICES,
-  CROP_WIDTH,
-  CYAN,
-} from '../config/constants.js';
+import { AMBER, CYAN } from '../../../presentation/shared/constants.js';
 import {
   ADDITIVE_BLENDING,
   createEdges,
   createGlassBox,
   makeMaterial,
   setGroupOpacity,
-} from '../engine/materials.js';
+} from '../../../presentation/shared/materials.js';
+import {
+  CROP_DEPTH,
+  CROP_PULL_TARGET,
+  CROP_SLICES,
+  CROP_WIDTH,
+} from '../config/constants.js';
 
 /**
  * Builds Beat 06's surgical 3D crop volume that detaches from the CT stack's

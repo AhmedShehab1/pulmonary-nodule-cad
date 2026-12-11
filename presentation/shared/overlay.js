@@ -1,4 +1,4 @@
-import { TEXT_SWAP_DELAY_MS, TOAST_FADE_MS } from '../config/constants.js';
+import { TEXT_SWAP_DELAY_MS, TOAST_FADE_MS } from './constants.js';
 
 function byId(elementId) {
   return document.getElementById(elementId);
@@ -12,7 +12,12 @@ function formatBeatNumber(beatNumber) {
  * Controls the HTML typography scrim, speaker-notes drawer, overview grid,
  * keyboard help modal, and initial hint toast.
  */
-export function createOverlay({ beats, onSelectBeat }) {
+export function createOverlay({
+  beats,
+  onSelectBeat,
+  textSwapDelayMs = TEXT_SWAP_DELAY_MS,
+  toastFadeMs = TOAST_FADE_MS,
+}) {
   const textContainer = byId('txt');
   const headlineElement = byId('h');
   const subtitleElement = byId('s');
@@ -53,10 +58,10 @@ export function createOverlay({ beats, onSelectBeat }) {
       notesBodyElement.innerHTML = beat.notes;
       counterElement.textContent = `${formatBeatNumber(beatIndex + 1)} / ${formatBeatNumber(beats.length)} · ${beat.shortTitle}`;
       textContainer.style.opacity = 1;
-    }, TEXT_SWAP_DELAY_MS);
+    }, textSwapDelayMs);
   }
 
-  function scheduleToastFade(delayMs = TOAST_FADE_MS) {
+  function scheduleToastFade(delayMs = toastFadeMs) {
     setTimeout(() => {
       toastElement.style.opacity = 0;
     }, delayMs);

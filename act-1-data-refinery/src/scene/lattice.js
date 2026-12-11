@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { AMBER, CYAN, LATTICE_HALF } from '../config/constants.js';
-import { ADDITIVE_BLENDING, makeMaterial, setGroupOpacity } from '../engine/materials.js';
-import { lerp } from '../engine/math.js';
+import { AMBER, CYAN } from '../../../presentation/shared/constants.js';
+import { ADDITIVE_BLENDING, makeMaterial, setGroupOpacity } from '../../../presentation/shared/materials.js';
+import { lerp } from '../../../presentation/shared/math.js';
+import { LATTICE_HALF } from '../config/constants.js';
 
 function createLatticeVertices() {
   const vertices = [];

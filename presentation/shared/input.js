@@ -1,4 +1,4 @@
-import { CURSOR_IDLE_MS } from '../config/constants.js';
+import { CURSOR_IDLE_MS } from './constants.js';
 
 const IGNORED_CLICK_SELECTOR = '#grid,#notes,#help';
 
