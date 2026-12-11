@@ -2,6 +2,14 @@ function formatBeatNumber(beatNumber) {
   return String(beatNumber).padStart(2, '0');
 }
 
+function resolveFallbackImageSrc(beatNum, fallbackBasePath) {
+  const embedded = window.__EMBEDDED_FALLBACK_IMAGES__;
+  if (embedded && typeof embedded[beatNum] === 'string') {
+    return embedded[beatNum];
+  }
+  return `${fallbackBasePath}/beat-${beatNum}.png`;
+}
+
 function buildFallbackMarkup() {
   return `
     <img id="fallback-img" alt="">
@@ -14,6 +22,19 @@ function buildFallbackMarkup() {
   `;
 }
 
+function hasWebGLSupport() {
+  try {
+    const probe = document.createElement('canvas');
+    return Boolean(
+      probe.getContext('webgl2') ||
+        probe.getContext('webgl') ||
+        probe.getContext('experimental-webgl'),
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Attempts to initialize a WebGL stage, returning `null` if context creation fails.
  *
@@ -21,6 +42,9 @@ function buildFallbackMarkup() {
  * @param {(canvas: HTMLCanvasElement) => object} createStageFn
  */
 export function tryCreateStage(canvas, createStageFn) {
+  if (!hasWebGLSupport()) {
+    return null;
+  }
   try {
     return createStageFn(canvas);
   } catch {
@@ -71,7 +95,7 @@ export function activateStaticFallback({
     const beatNum = formatBeatNumber(clampedIndex + 1);
 
     imageElement.classList.remove('missing');
-    imageElement.src = `${fallbackBasePath}/beat-${beatNum}.png`;
+    imageElement.src = resolveFallbackImageSrc(beatNum, fallbackBasePath);
     imageElement.alt = `${beat.shortTitle}: ${beat.headline}`;
 
     counterElement.textContent = `${beatNum} / ${formatBeatNumber(beats.length)}`;

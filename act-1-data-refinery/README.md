@@ -22,7 +22,7 @@ Then open `http://localhost:8000/act-1-data-refinery/` (or jump directly to any 
 
 ## Offline Single-File Build (`file://`)
 
-Build a completely self-contained HTML file (Three.js `0.187.0` + addons bundled, CSS inlined, Newsreader / Inter / JetBrains Mono `.woff2` fonts embedded as base64, zero CDN requests) that opens by double-clicking from `file://`:
+Build a completely self-contained HTML file (Three.js `0.187.0` + addons bundled, CSS inlined, Newsreader / Inter / JetBrains Mono `.woff2` fonts embedded as base64, and compressed WebP fallback beat images embedded, zero CDN requests) that opens by double-clicking from `file://`:
 
 ```bash
 npm install
@@ -118,8 +118,9 @@ act-1-data-refinery/
     └── act-1-single-file.html        # Original single-file reference kept for comparison
 
 scripts/
+├── benchmark_cache.py                # Reproducible cold-vs-warm FanoutCache/GzipDisk benchmark
 ├── build_single_file                 # Executable offline bundler entry point
-└── build_single_file.mjs             # esbuild + base64 woff2 font inliner
+└── build_single_file.mjs             # esbuild + base64 woff2 font & WebP fallback inliner
 ```
 
 ### Critical Coupling & Invariants

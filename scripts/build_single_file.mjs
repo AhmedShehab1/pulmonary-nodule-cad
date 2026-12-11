@@ -2,12 +2,14 @@
 /**
  * Builds a completely self-contained offline single-file HTML presentation
  * (bundled JS including Three.js + addons, inlined CSS, embedded base64 woff2
- * fonts, zero CDN requests) that opens directly via `file://`.
+ * fonts, compressed WebP/JPEG fallback beat images, zero CDN requests) that
+ * opens directly via `file://`.
  *
  * Usage:
  *   node scripts/build_single_file [--act act-1-data-refinery] [--out act-1-data-refinery/dist/act-1.html]
  */
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +24,7 @@ const GOOGLE_FONTS_URL =
 const CHROME_WOFF2_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const KEPT_UNICODE_SUBSETS = new Set(['latin', 'latin-ext', 'greek']);
+const WEBP_QUALITY = '82';
 
 function parseArgs(argv) {
   const options = { actDir: DEFAULT_ACT_DIR, outFile: DEFAULT_OUT_FILE };
@@ -108,6 +111,52 @@ async function fetchEmbeddedFontsCss() {
   };
 }
 
+function compressFallbackImage(pngPath) {
+  try {
+    const webp = execFileSync('cwebp', ['-q', WEBP_QUALITY, '-quiet', pngPath, '-o', '-'], {
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    return { mime: 'image/webp', buffer: webp };
+  } catch {
+    const jpeg = execFileSync(
+      'ffmpeg',
+      ['-v', 'error', '-i', pngPath, '-q:v', '4', '-f', 'mjpeg', 'pipe:1'],
+      { maxBuffer: 16 * 1024 * 1024 },
+    );
+    return { mime: 'image/jpeg', buffer: jpeg };
+  }
+}
+
+function embedFallbackImages(actAbsDir) {
+  const fallbackDir = path.join(actAbsDir, 'fallback');
+  if (!fs.existsSync(fallbackDir)) {
+    return { scriptSnippet: '', count: 0, payloadBytes: 0, format: 'none' };
+  }
+  const pngFiles = fs
+    .readdirSync(fallbackDir)
+    .filter((name) => /^beat-\d+\.png$/i.test(name))
+    .sort();
+  if (pngFiles.length === 0) {
+    return { scriptSnippet: '', count: 0, payloadBytes: 0, format: 'none' };
+  }
+
+  const imageMap = {};
+  let detectedMime = 'image/webp';
+  for (const filename of pngFiles) {
+    const beatNum = filename.match(/^beat-(\d+)\.png$/i)[1];
+    const { mime, buffer } = compressFallbackImage(path.join(fallbackDir, filename));
+    detectedMime = mime;
+    imageMap[beatNum] = `data:${mime};base64,${buffer.toString('base64')}`;
+  }
+  const scriptSnippet = `window.__EMBEDDED_FALLBACK_IMAGES__=${JSON.stringify(imageMap)};`;
+  return {
+    scriptSnippet,
+    count: pngFiles.length,
+    payloadBytes: Buffer.byteLength(scriptSnippet, 'utf8'),
+    format: detectedMime,
+  };
+}
+
 function readInlinedStylesheets(html, actAbsDir) {
   const linkPattern = /<link\s+[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)["'][^>]*>/gi;
   const chunks = [];
@@ -127,7 +176,13 @@ function escapeInlineTag(text, tagName) {
   return text.replace(pattern, `<\\/${tagName}`);
 }
 
-function assembleSingleFileHtml({ templateHtml, embeddedFontsCss, appCss, bundledJs }) {
+function assembleSingleFileHtml({
+  templateHtml,
+  embeddedFontsCss,
+  appCss,
+  fallbackSnippet,
+  bundledJs,
+}) {
   let html = templateHtml;
   html = html.replace(/<link\s+[^>]*fonts\.googleapis\.com[^>]*>\s*/gi, '');
   html = html.replace(/<link\s+[^>]*rel=["']stylesheet["'][^>]*>\s*/gi, '');
@@ -135,7 +190,8 @@ function assembleSingleFileHtml({ templateHtml, embeddedFontsCss, appCss, bundle
   html = html.replace(/<script\s+type=["']module["'][^>]*src=["'][^"']+["'][^>]*><\/script>\s*/gi, '');
 
   const combinedCss = escapeInlineTag(`${embeddedFontsCss}\n${appCss}`, 'style');
-  const safeJs = escapeInlineTag(bundledJs, 'script');
+  const combinedJs = fallbackSnippet ? `${fallbackSnippet}\n${bundledJs}` : bundledJs;
+  const safeJs = escapeInlineTag(combinedJs, 'script');
 
   html = html.replace('</head>', () => `  <style>\n${combinedCss}\n  </style>\n</head>`);
   html = html.replace('</body>', () => `  <script>\n${safeJs}\n  </script>\n</body>`);
@@ -151,6 +207,7 @@ async function main() {
 
   const templateHtml = fs.readFileSync(indexHtmlPath, 'utf8');
   const appCss = readInlinedStylesheets(templateHtml, actAbsDir);
+  const embeddedFallbacks = embedFallbackImages(actAbsDir);
 
   const [bundledJs, embeddedFonts] = await Promise.all([
     bundlePresentationJs(entryJsPath, REPO_ROOT),
@@ -161,6 +218,7 @@ async function main() {
     templateHtml,
     embeddedFontsCss: embeddedFonts.css,
     appCss,
+    fallbackSnippet: embeddedFallbacks.scriptSnippet,
     bundledJs,
   });
 
@@ -169,8 +227,10 @@ async function main() {
 
   const sizeBytes = Buffer.byteLength(singleFileHtml, 'utf8');
   const sizeKb = (sizeBytes / 1024).toFixed(1);
+  const fallbackKb = (embeddedFallbacks.payloadBytes / 1024).toFixed(1);
   console.log(
-    `Built ${path.relative(REPO_ROOT, outAbsFile)} (${sizeKb} KiB, ${sizeBytes} bytes, ${embeddedFonts.faceCount} embedded woff2 font faces)`,
+    `Built ${path.relative(REPO_ROOT, outAbsFile)} (${sizeKb} KiB, ${sizeBytes} bytes; ` +
+      `${embeddedFonts.faceCount} woff2 faces; ${embeddedFallbacks.count} embedded ${embeddedFallbacks.format} fallbacks = +${fallbackKb} KiB)`,
   );
 }
 

@@ -227,8 +227,8 @@ body.idle {
 
 #fallback-nav {
   position: fixed;
-  top: calc(3.2vh + env(safe-area-inset-top, 0px));
-  right: 4vw;
+  bottom: calc(9vh + env(safe-area-inset-bottom, 0px));
+  right: 6vw;
   z-index: 10;
   display: flex;
   align-items: center;
