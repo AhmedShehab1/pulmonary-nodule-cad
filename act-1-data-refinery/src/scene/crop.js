@@ -14,6 +14,21 @@ import {
   CROP_WIDTH,
 } from '../config/constants.js';
 
+const REAL_CROP_DISPLAY_COLOR = new THREE.Color(2.4, 2.5, 2.65);
+
+function resolveCropSliceStyle(hasRealSlices, distanceFromCenter) {
+  if (hasRealSlices) {
+    return {
+      color: REAL_CROP_DISPLAY_COLOR,
+      opacity: 0.88 - distanceFromCenter * 0.35,
+    };
+  }
+  return {
+    color: 0xffffff,
+    opacity: 0.75 - distanceFromCenter * 0.4,
+  };
+}
+
 /**
  * Builds Beat 06's surgical 3D crop volume that detaches from the CT stack's
  * nodule coordinates and pulls forward toward the camera.
@@ -26,15 +41,17 @@ export function createCrop({ cropTexture, cropSliceTextures = null }) {
     createGlassBox(dimensions, CYAN, 0.1),
   );
 
+  const hasRealSlices = Array.isArray(cropSliceTextures);
   for (let sliceIndex = 0; sliceIndex < CROP_SLICES; sliceIndex++) {
     const distanceFromCenter = Math.abs(sliceIndex - (CROP_SLICES - 1) / 2) / 3.5;
-    const sliceTexture = cropSliceTextures?.[sliceIndex] || cropTexture;
+    const sliceTexture = hasRealSlices ? cropSliceTextures[sliceIndex] : cropTexture;
+    const sliceStyle = resolveCropSliceStyle(hasRealSlices, distanceFromCenter);
     const slice = new THREE.Mesh(
       new THREE.PlaneGeometry(CROP_WIDTH * 0.94, CROP_WIDTH * 0.94),
       makeMaterial(
         THREE.MeshBasicMaterial,
-        { map: sliceTexture, ...ADDITIVE_BLENDING },
-        0.75 - distanceFromCenter * 0.4,
+        { map: sliceTexture, color: sliceStyle.color, ...ADDITIVE_BLENDING },
+        sliceStyle.opacity,
       ),
     );
     slice.position.z = (sliceIndex - (CROP_SLICES - 1) / 2) * ((CROP_DEPTH * 0.9) / (CROP_SLICES - 1));

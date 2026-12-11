@@ -29,6 +29,10 @@ function createProceduralCandidatePositions() {
   return candidatePositions;
 }
 
+function resolveCloudStyle(hasRealCloud) {
+  return hasRealCloud ? { size: 0.105, opacity: 0.8 } : { size: 0.07, opacity: 0.6 };
+}
+
 /**
  * Builds Beat 02's candidate point cloud and amber positive needles, using the
  * protagonist scan's real normalized coordinates when available or falling back
@@ -36,12 +40,18 @@ function createProceduralCandidatePositions() {
  */
 export function createHaystack({ realCloud = null } = {}) {
   const group = new THREE.Group();
-  const candidatePositions = realCloud?.negativePositions || createProceduralCandidatePositions();
-  const needlePositions = realCloud?.positivePositions || NEEDLE_COORDINATES;
+  const hasRealCloud = Boolean(realCloud);
+  const candidatePositions = hasRealCloud ? realCloud.negativePositions : createProceduralCandidatePositions();
+  const needlePositions = hasRealCloud ? realCloud.positivePositions : NEEDLE_COORDINATES;
+  const cloudStyle = resolveCloudStyle(hasRealCloud);
 
   const candidateCloud = new THREE.Points(
     new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(candidatePositions, 3)),
-    makeMaterial(THREE.PointsMaterial, { color: CYAN, size: 0.07, map: glowTexture, ...ADDITIVE_BLENDING }, 0.6),
+    makeMaterial(
+      THREE.PointsMaterial,
+      { color: CYAN, size: cloudStyle.size, map: glowTexture, ...ADDITIVE_BLENDING },
+      cloudStyle.opacity,
+    ),
   );
   const noduleNeedles = new THREE.Points(
     new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(needlePositions, 3)),

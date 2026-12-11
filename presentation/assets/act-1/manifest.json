@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "act": 1,
+  "source_script": "scripts/export_story_assets.py",
+  "git_commit": "7ac478b09dff73de6ebd017dbe11612dd38e4ead",
+  "date": "2026-12-11",
+  "timestamp_utc": "2026-12-11T22:02:36.326064+00:00",
+  "seed": 42,
+  "data_files": {
+    "annotations_csv": "annotations.csv",
+    "candidates_csv": "candidates_V2.csv",
+    "subset_archive": "subset9.zip",
+    "mhd_file": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+    "raw_file": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw"
+  },
+  "selection_rule": {
+    "validation_split": "sorted(distinct series_uids in candidates_V2.csv)[::val_stride]",
+    "val_stride": 10,
+    "total_distinct_series": 888,
+    "validation_series_count": 89,
+    "total_annotations_count": 1186,
+    "target_median_diameter_mm": 6.433600479000001,
+    "matching_rule": "class == 1 in candidates CSV with |cand[i] - ann[i]| <= diameter_mm / 4 per axis",
+    "tie_breakers": [
+      "lowest series_uid",
+      "lowest annotation (coordX, coordY, coordZ)",
+      "closest matched class==1 candidate to annotation center"
+    ]
+  },
+  "protagonist": {
+    "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+    "subset": "subset9",
+    "subset_archive": "subset9.zip",
+    "diameter_mm": 6.39203287,
+    "abs_diff_from_median_mm": 0.04156760900000034,
+    "annotation_xyz_mm": [
+      99.7584658,
+      42.83369719,
+      -142.7906833
+    ],
+    "matched_candidate_xyz_mm": [
+      99.31366099,
+      42.14719908,
+      -142.5090989
+    ],
+    "matched_positive_candidates_count": 1,
+    "center_irc": [
+      142,
+      267,
+      378
+    ],
+    "ct_shape_irc": [
+      238,
+      512,
+      512
+    ],
+    "slice_shape_rc": [
+      512,
+      512
+    ],
+    "voxel_spacing_xyz_mm": [
+      0.703125,
+      0.703125,
+      1.25
+    ],
+    "origin_xyz_mm": [
+      -166.5,
+      -145.8,
+      -320.5
+    ],
+    "true_hu_range": [
+      -3024.0,
+      3071.0
+    ],
+    "clipped_hu_range": [
+      -1000.0,
+      1000.0
+    ],
+    "candidate_counts": {
+      "total": 513,
+      "positives": 9,
+      "negatives": 504,
+      "exported_negatives": 504
+    }
+  },
+  "act2_failure_case": null,
+  "atlas_layout": {
+    "columns": 8,
+    "rows": 1,
+    "tile_width": 48,
+    "tile_height": 48,
+    "depth_indices": [
+      2,
+      6,
+      10,
+      14,
+      18,
+      22,
+      26,
+      30
+    ]
+  },
+  "total_assets_bytes": 554050,
+  "assets": [
+    {
+      "asset_id": "beat04-hu-raw",
+      "file": "beat04_hu_raw.png",
+      "path": "presentation/assets/act-1/beat04_hu_raw.png",
+      "act": 1,
+      "beat": "04",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+      "source_script": "scripts/export_story_assets.py",
+      "git_commit": "7ac478b09dff73de6ebd017dbe11612dd38e4ead",
+      "seed": null,
+      "date": "2026-12-11",
+      "data_files": [
+        "annotations.csv",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw"
+      ],
+      "hu_window": [
+        -3024.0,
+        3071.0
+      ],
+      "size_bytes": 101970,
+      "loaded_by_deck": true,
+      "notes": "Unclipped 512x512 axial CT slice at index 142 linearly mapped from true [min_hu, max_hu]."
+    },
+    {
+      "asset_id": "beat04-hu-clipped",
+      "file": "beat04_hu_clipped.png",
+      "path": "presentation/assets/act-1/beat04_hu_clipped.png",
+      "act": 1,
+      "beat": "04",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+      "source_script": "scripts/export_story_assets.py",
+      "git_commit": "7ac478b09dff73de6ebd017dbe11612dd38e4ead",
+      "seed": null,
+      "date": "2026-12-11",
+      "data_files": [
+        "annotations.csv",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 131110,
+      "loaded_by_deck": true,
+      "notes": "Pipeline Ct.hu_a 512x512 axial slice at index 142 clipped to [-1000, +1000] HU."
+    },
+    {
+      "asset_id": "beat06-crop-atlas",
+      "file": "beat06_crop_atlas.png",
+      "path": "presentation/assets/act-1/beat06_crop_atlas.png",
+      "act": 1,
+      "beat": "06",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+      "source_script": "scripts/export_story_assets.py",
+      "git_commit": "7ac478b09dff73de6ebd017dbe11612dd38e4ead",
+      "seed": null,
+      "date": "2026-12-11",
+      "data_files": [
+        "annotations.csv",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 12259,
+      "loaded_by_deck": true,
+      "notes": "8-slice horizontal atlas (384x48) at depth indices 2, 6, 10, 14, 18, 22, 26, 30 from getCtRawCandidate."
+    },
+    {
+      "asset_id": "beat06-crop-npy",
+      "file": "beat06_crop.npy",
+      "path": "presentation/assets/act-1/beat06_crop.npy",
+      "act": 1,
+      "beat": "06",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+      "source_script": "scripts/export_story_assets.py",
+      "git_commit": "7ac478b09dff73de6ebd017dbe11612dd38e4ead",
+      "seed": null,
+      "date": "2026-12-11",
+      "data_files": [
+        "annotations.csv",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 295040,
+      "loaded_by_deck": false,
+      "notes": "Reference float32 (1, 32, 48, 48) candidate crop from getCtRawCandidate (not loaded by deck)."
+    },
+    {
+      "asset_id": "beat02-candidates",
+      "file": "beat02_candidates.json",
+      "path": "presentation/assets/act-1/beat02_candidates.json",
+      "act": 1,
+      "beat": "02",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+      "source_script": "scripts/export_story_assets.py",
+      "git_commit": "7ac478b09dff73de6ebd017dbe11612dd38e4ead",
+      "seed": 42,
+      "date": "2026-12-11",
+      "data_files": [
+        "annotations.csv",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw"
+      ],
+      "hu_window": null,
+      "size_bytes": 13671,
+      "loaded_by_deck": true,
+      "notes": "Real candidates_V2.csv patient coordinates [x, y, z, class] for protagonist scan (no series_uid)."
+    }
+  ]
+}
