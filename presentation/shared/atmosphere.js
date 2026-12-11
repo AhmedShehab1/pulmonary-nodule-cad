@@ -49,6 +49,9 @@ export function createAtmosphere() {
   group.add(starfield, ambientDust);
 
   function update(_state, frame) {
+    if (frame.reducedMotion) {
+      return;
+    }
     ambientDust.rotation.y = frame.seconds * 0.01;
     starfield.rotation.y = frame.seconds * 0.004;
   }

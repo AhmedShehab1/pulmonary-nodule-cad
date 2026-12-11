@@ -1,4 +1,9 @@
-import { DEFAULT_LOOK_AT, DEFAULT_TWEEN_DURATION_MS } from './constants.js';
+import {
+  DEFAULT_LOOK_AT,
+  DEFAULT_TWEEN_DURATION_MS,
+  REDUCED_DELAY_MAX_MS,
+  REDUCED_TWEEN_DURATION_MS,
+} from './constants.js';
 import { easeInOutCubic, lerp } from './math.js';
 
 /**
@@ -25,6 +30,7 @@ export function createTimeline({
   defaultState,
   defaultLookAt = DEFAULT_LOOK_AT,
   defaultDurationMs = DEFAULT_TWEEN_DURATION_MS,
+  isReducedMotion = () => false,
   onBeatChange,
 }) {
   const state = { ...defaultState };
@@ -35,10 +41,19 @@ export function createTimeline({
   let currentBeat = -1;
   let delayedTimers = [];
 
+  function resolveDuration(durationMs) {
+    const base = durationMs || defaultDurationMs;
+    return isReducedMotion() ? Math.min(base, REDUCED_TWEEN_DURATION_MS) : base;
+  }
+
+  function resolveDelay(delayMs) {
+    return isReducedMotion() ? Math.min(delayMs, REDUCED_DELAY_MAX_MS) : delayMs;
+  }
+
   function startTween(durationMs) {
     tweenFrom = { ...state };
     tweenStart = performance.now();
-    tweenDuration = durationMs;
+    tweenDuration = Math.max(1, resolveDuration(durationMs));
   }
 
   function clearDelayedTimers() {
@@ -51,7 +66,7 @@ export function createTimeline({
       const timerId = setTimeout(() => {
         Object.assign(tweenTo, change.state);
         startTween(change.durationMs || defaultDurationMs);
-      }, change.delayMs);
+      }, resolveDelay(change.delayMs));
       delayedTimers.push(timerId);
     });
   }

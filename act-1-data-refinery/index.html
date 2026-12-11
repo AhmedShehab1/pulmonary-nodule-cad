@@ -9,13 +9,14 @@
 </head>
 <body>
   <canvas id="stage"></canvas>
+  <div id="fallback" hidden></div>
   <div id="txt">
     <div id="h"></div>
     <div id="s"></div>
     <div id="m"></div>
   </div>
   <div id="f"></div>
-  <div id="toast">Click or press → to advance · N notes · G overview · ? help</div>
+  <div id="toast" role="status" aria-live="polite">Click or press → to advance · N notes · G overview · M motion · ? help</div>
   <div id="notes">
     <div id="ct"></div>
     <div id="nt"></div>
@@ -27,6 +28,7 @@
       <b>←</b> previous beat<br>
       <b>N</b> speaker notes<br>
       <b>G</b> overview grid<br>
+      <b>M</b> reduced motion<br>
       <b>?</b> this help<br>
       <b>Esc</b> close overlays
     </div>

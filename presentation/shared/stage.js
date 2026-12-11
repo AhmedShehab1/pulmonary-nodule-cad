@@ -75,9 +75,11 @@ export function createStage(canvas) {
     lights.noduleKeyLight.intensity = noduleOpacity * 38;
   }
 
-  function updateCamera(state, seconds) {
-    const orbitX = Math.sin(seconds * 0.2) * 1.6 * state.orbit + Math.sin(seconds * 0.13) * 0.06;
-    const orbitY = Math.cos(seconds * 0.15) * 0.25 * state.orbit;
+  function updateCamera(state, seconds, reducedMotion = false) {
+    const orbitX = reducedMotion
+      ? 0
+      : Math.sin(seconds * 0.2) * 1.6 * state.orbit + Math.sin(seconds * 0.13) * 0.06;
+    const orbitY = reducedMotion ? 0 : Math.cos(seconds * 0.15) * 0.25 * state.orbit;
     camera.position.set(state.camX + orbitX, state.camY + orbitY, state.camZ);
     camera.lookAt(state.lookX, state.lookY, state.lookZ);
   }
