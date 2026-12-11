@@ -8,6 +8,7 @@ import { createOverlay } from '../../presentation/shared/overlay.js';
 import { createStage } from '../../presentation/shared/stage.js';
 import { createTimeline } from '../../presentation/shared/timeline.js';
 import { parseInitialBeatIndex } from '../../presentation/shared/url.js';
+import { createBeatsWithStoryAssets, loadAct1Assets } from './assets.js';
 import { BEATS } from './beats/index.js';
 import { DEFAULT_STATE } from './config/defaultState.js';
 import { createChestTextures } from './textures/chestCT.js';
@@ -21,18 +22,34 @@ import { createPortals } from './scene/portals.js';
 import { createSpeedup } from './scene/speedup.js';
 import { createSplitArc } from './scene/splitArc.js';
 
-function createActScenes(scene) {
+function resolveHuSliceProps(beat04, textures) {
+  if (!beat04) {
+    return {
+      rawTexture: textures.rawTexture,
+      clampedTexture: textures.clampedTexture,
+      realNodule: null,
+    };
+  }
+  return {
+    rawTexture: beat04.rawTexture,
+    clampedTexture: beat04.clampedTexture,
+    realNodule: beat04.realNodule,
+  };
+}
+
+function createActScenes(scene, storyAssets) {
+  const { beat02 = null, beat04 = null, beat06 = null } = storyAssets || {};
   const textures = createChestTextures();
   const atmosphere = createAtmosphere();
   const ctStack = createCtStack({ stackTexture: textures.stackTexture });
-  const haystack = createHaystack();
+  const haystack = createHaystack({ realCloud: beat02 });
   const csvStitch = createCsvStitch();
-  const huSlice = createHuSlice({
-    rawTexture: textures.rawTexture,
-    clampedTexture: textures.clampedTexture,
-  });
+  const huSlice = createHuSlice(resolveHuSliceProps(beat04, textures));
   const lattice = createLattice();
-  const crop = createCrop({ cropTexture: textures.cropTexture });
+  const crop = createCrop({
+    cropTexture: textures.cropTexture,
+    cropSliceTextures: beat06 ? beat06.sliceTextures : null,
+  });
   const speedup = createSpeedup();
   const splitArc = createSplitArc();
   const portals = createPortals();
@@ -66,8 +83,16 @@ function createActScenes(scene) {
   };
 }
 
-function startWebGLPresentation({ stage, overlay, motion, initialBeatIndex, onToggleMotion }) {
-  const { ctStack, downstreamScenes } = createActScenes(stage.scene);
+function startWebGLPresentation({
+  stage,
+  beats,
+  storyAssets,
+  overlay,
+  motion,
+  initialBeatIndex,
+  onToggleMotion,
+}) {
+  const { ctStack, downstreamScenes } = createActScenes(stage.scene, storyAssets);
 
   /**
    * Per-frame shared state populated by `ctStack.update()` before downstream
@@ -81,7 +106,7 @@ function startWebGLPresentation({ stage, overlay, motion, initialBeatIndex, onTo
   };
 
   const timeline = createTimeline({
-    beats: BEATS,
+    beats,
     defaultState: DEFAULT_STATE,
     isReducedMotion: motion.isReduced,
     onBeatChange: (beat, beatIndex, isStillCurrent) => overlay.showBeat(beat, beatIndex, isStillCurrent),
@@ -117,14 +142,15 @@ function startWebGLPresentation({ stage, overlay, motion, initialBeatIndex, onTo
 }
 
 async function boot() {
-  await waitForFonts();
+  const [, storyAssets] = await Promise.all([waitForFonts(), loadAct1Assets()]);
+  const activeBeats = createBeatsWithStoryAssets(BEATS, storyAssets);
 
-  const initialBeatIndex = parseInitialBeatIndex(window.location.search, BEATS.length);
+  const initialBeatIndex = parseInitialBeatIndex(window.location.search, activeBeats.length);
   const motion = createMotionPreference();
   let navigatorRef = null;
 
   const overlay = createOverlay({
-    beats: BEATS,
+    beats: activeBeats,
     isReducedMotion: motion.isReduced,
     onSelectBeat: (beatIndex) => navigatorRef && navigatorRef.goToBeat(beatIndex),
   });
@@ -139,7 +165,7 @@ async function boot() {
   const stage = tryCreateStage(document.getElementById('stage'), createStage);
   if (!stage) {
     navigatorRef = activateStaticFallback({
-      beats: BEATS,
+      beats: activeBeats,
       initialBeatIndex,
       fallbackBasePath: './fallback',
       overlay,
@@ -151,6 +177,8 @@ async function boot() {
 
   navigatorRef = startWebGLPresentation({
     stage,
+    beats: activeBeats,
+    storyAssets,
     overlay,
     motion,
     initialBeatIndex,

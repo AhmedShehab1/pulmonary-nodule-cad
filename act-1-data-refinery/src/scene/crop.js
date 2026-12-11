@@ -18,7 +18,7 @@ import {
  * Builds Beat 06's surgical 3D crop volume that detaches from the CT stack's
  * nodule coordinates and pulls forward toward the camera.
  */
-export function createCrop({ cropTexture }) {
+export function createCrop({ cropTexture, cropSliceTextures = null }) {
   const group = new THREE.Group();
   const dimensions = [CROP_WIDTH, CROP_WIDTH, CROP_DEPTH];
   group.add(
@@ -28,11 +28,12 @@ export function createCrop({ cropTexture }) {
 
   for (let sliceIndex = 0; sliceIndex < CROP_SLICES; sliceIndex++) {
     const distanceFromCenter = Math.abs(sliceIndex - (CROP_SLICES - 1) / 2) / 3.5;
+    const sliceTexture = cropSliceTextures?.[sliceIndex] || cropTexture;
     const slice = new THREE.Mesh(
       new THREE.PlaneGeometry(CROP_WIDTH * 0.94, CROP_WIDTH * 0.94),
       makeMaterial(
         THREE.MeshBasicMaterial,
-        { map: cropTexture, ...ADDITIVE_BLENDING },
+        { map: sliceTexture, ...ADDITIVE_BLENDING },
         0.75 - distanceFromCenter * 0.4,
       ),
     );
