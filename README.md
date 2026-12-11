@@ -4,13 +4,20 @@
 
 ## Current Capabilities
 
-- **Environment-aware configuration (`pulmonary_cad.config`)**: Resolves `LUNA_DATA_DIR`, `LUNA_CACHE_DIR`, and `LUNA_RUNS_DIR` automatically for local workstations or Google Colab (`/content/luna16`, `/content/cache`, and `/content/drive/MyDrive/luna16_runs`), with environment variable overrides.
+- **Environment-aware configuration (`pulmonary_cad.config`)**: Resolves `LUNA_DATA_DIR`, `LUNA_CACHE_DIR`, `LUNA_RUNS_DIR`, and the active candidate CSV (`CANDIDATES_CSV_FILENAME`, defaulting to `candidates_V2.csv`, overridable via `LUNA_CANDIDATES_CSV`) automatically for local workstations or Google Colab (`/content/luna16`, `/content/cache`, and `/content/drive/MyDrive/luna16_runs`).
 - **Patient-to-voxel coordinate geometry (`pulmonary_cad.data.coordinates`)**: Bidirectional transforms (`xyz2irc` and `irc2xyz`) accounting for CT scan origin, anisotropic voxel spacing, and 3D direction cosine matrices.
 - **CT volume loading & Hounsfield Unit normalization (`pulmonary_cad.data.ct`)**: Loads `.mhd`/`.raw` scans across LUNA16 `subset0`–`subset9` via SimpleITK, clips intensities to `[-1000, 1000]` HU, and extracts 3D candidate patches with boundary clamping.
-- **Persistent compressed patch caching & PyTorch Dataset (`pulmonary_cad.data.cache`, `pulmonary_cad.data.datasets`)**: Sharded `diskcache.FanoutCache` with gzip binary compression (`GzipDisk`), LUNA16 CSV annotation matching (`getCandidateInfoList`), and `LunaDataset` returning `(1, 32, 48, 48)` float32 candidate tensors.
+- **Persistent compressed patch caching & PyTorch Dataset (`pulmonary_cad.data.cache`, `pulmonary_cad.data.datasets`)**: Sharded `diskcache.FanoutCache` with gzip binary compression (`GzipDisk`) in candidates-versioned cache scopes (`luna_raw_candidates__candidates_V2`), LUNA16 CSV annotation matching (`getCandidateInfoList`), and `LunaDataset` returning `(1, 32, 48, 48)` float32 candidate tensors.
 - **Candidate visualization (`pulmonary_cad.visualization.slices`)**: `findPositiveSamples` and `showCandidate` for inspecting orthogonal full-CT views alongside zoomed axial nodule slices.
 - **3D CNN nodule classifier (`pulmonary_cad.models`)**: `Conv3dBlock` and `NoduleClassifier3D` featuring 3D batch-normalized input conditioning, four downsampling stages, dynamic flattened head sizing from `input_shape`, Kaiming normal weight initialization with zero biases, and `(logits, probabilities)` outputs.
 - **Training orchestration & per-class metrics (`pulmonary_cad.training`, `pulmonary_cad.utils.logging`)**: Validated `TrainingConfig` and CLI entry point (`pulmonary-cad-train` / `python -m pulmonary_cad.training.classifier`), idempotent package logging, `NoduleClassifierTrainer` with device selection, SGD optimization, lazy `DataLoader` factories, CUDA AMP (`bfloat16`/`float16` + `GradScaler`), per-epoch training/validation loops, and pure CPU `EpochMetrics` / `compute_classification_metrics()` with zero-count class guards.
+
+## Dataset & Candidate Version (`candidates_V2.csv`)
+
+The pipeline uses LUNA16's **`candidates_V2.csv`** by default (`754,975` rows, `1,557` positive candidates / `0.2062%`, across `888` CT scans), paired with `annotations.csv` (`1,186` annotated nodules across `601` scans; diameter `3.2534`–`32.2700 mm`, median `6.4336 mm`).
+
+- **Why V2 over V1 (`candidates.csv`)**: The [LUNA16 data page](https://luna16.grand-challenge.org/Data/) recommends `candidates_V2.csv` because its candidate set detects **`1,166` of `1,186`** annotated nodules (`~98.3%`), whereas the original V1 `candidates.csv` (`551,065` rows, `1,351` positives) detects **`1,120` of `1,186`** (`~94.4%`).
+- **Switching versions**: Change `CANDIDATES_CSV_FILENAME` in `src/pulmonary_cad/config.py` (one-line switch) or set `LUNA_CANDIDATES_CSV=candidates.csv` in the environment. Both the in-memory `lru_cache` key and the on-disk `FanoutCache` scope directory (`luna_raw_candidates__candidates_V2` vs `luna_raw_candidates__candidates`) incorporate the candidates filename so stale V1 caches are never served for V2.
 
 ## Architecture Roadmap
 
@@ -71,15 +78,17 @@ pulmonary-nodule-cad/
    pip install -e ".[dev]"
    ```
 
-2. Point the pipeline to your LUNA16 dataset, cache, and run output directories (if stored outside the default local paths):
+2. Point the pipeline to your LUNA16 dataset, cache, and run output directories (if stored outside the default local paths; optionally override the candidate CSV filename):
 
    ```bash
    export LUNA_DATA_DIR="/path/to/luna16"
    export LUNA_CACHE_DIR="/path/to/cache"
    export LUNA_RUNS_DIR="/path/to/runs"
+   # Optional: switch back to legacy V1 candidates.csv (defaults to candidates_V2.csv)
+   # export LUNA_CANDIDATES_CSV="candidates.csv"
    ```
 
-3. Run the unit test suite (runs on CPU using synthetic fixtures without requiring LUNA16 scans):
+3. Run the unit test suite (runs on CPU using synthetic fixtures without requiring LUNA16 scans; `tests/test_candidates_v2.py` also verifies real `candidates_V2.csv` and `annotations.csv` counts automatically when `LUNA_DATA_DIR` contains them):
 
    ```bash
    pytest -v
