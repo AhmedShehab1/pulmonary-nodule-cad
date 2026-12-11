@@ -37,7 +37,7 @@ export function createSplitArc() {
     });
   }
 
-  const validationLabel = createLabel('val_stride = 10 → every 10th cube → validation', HEX_AMBER, 5);
+  const validationLabel = createLabel('val_stride = 10 → every 10th CT scan → validation', HEX_AMBER, 5);
   validationLabel.position.set(0, 2.3, 0);
   group.add(validationLabel);
 

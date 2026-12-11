@@ -1,10 +1,10 @@
 export default {
-  shortTitle: 'The 50× Speedup Engine',
+  shortTitle: 'Two-Tier Cache Speedup',
   headline: 'Pay the cost once.',
-  subtitle: 'lru_cache(1) in RAM → diskcache on disk · ~50× speedup',
-  metric: '~2²⁵ int16 values → ~2¹⁵ float32 values',
+  subtitle: 'lru_cache(1) in RAM → diskcache on disk · ~50× speedup (reported in Stevens et al., Deep Learning with PyTorch)',
+  metric: '~2²⁵ int16 values → 73,728 (~2¹⁶) float32 values',
   state: { monolith: 1 },
   camera: [0.4, 0.2, 8.6],
   lookAt: [0.4, -0.75, 0],
-  notes: `<b>Two-tier caching (~50×).</b> <code>getCt(series_uid)</code>: in-memory <code>@functools.lru_cache(1)</code>, one Ct in RAM — fast for sequential hits, misses often if order is randomized. <code>getCtRawCandidate(...)</code>: on-disk <code>@raw_cache.memoize</code> (diskcache) persisting cropped 32×48×48 chunks in <code>data-unversioned/cache</code>; after pass 1, getCt is never called again.<br><b>Why disk wins.</b> Reading a small float32 chunk (~2¹⁵ values) beats loading a whole int16 CT (~2²⁵), casting to float32 and slicing.<br><b>Cold vs warm.</b> Cold-cache timing depends on sample order (shuffling before pass 1 defeats the 1-entry lru_cache); warm-cache runs are fast regardless of order.<br><b>Invalidation.</b> If extraction/preprocessing logic changes materially, manually delete <code>data-unversioned/cache</code> or stale chunks keep being served.`,
+  notes: `<b>Two-tier caching.</b> <code>getCt(series_uid)</code>: in-memory <code>@functools.lru_cache(maxsize=1, typed=True)</code> keeps one <code>Ct</code> in RAM — fast for series-ordered passes, misses often if randomized. <code>getCtRawCandidate(...)</code>: on-disk <code>diskcache.FanoutCache</code> (64 shards, <code>GzipDisk</code>) under <code>LUNA_CACHE_DIR</code> persists cropped <code>(32, 48, 48)</code> chunks; after pass 1 (warmed via <code>pulmonary-cad-prepcache</code>), <code>getCt</code> is never called again. The ~50× speedup figure is reported in Stevens et al., <i>Deep Learning with PyTorch</i> (Ch. 10); not separately benchmarked in this repo.<br><b>Why disk wins.</b> Reading one float32 crop (<code>32 × 48 × 48 = 73,728</code> values, ~2¹⁶, 288 KiB) beats loading a full int16 CT (e.g. <code>512 × 512 × 128 = 2²⁵</code> values, ~64 MiB), casting to float32, and slicing.<br><b>Cold vs warm.</b> Cold-cache timing depends on sample order (<code>warm_candidate_cache</code> sorts by <code>series_uid</code> so <code>lru_cache(1)</code> hits); warm-cache reads are fast regardless of order.<br><b>Invalidation.</b> If extraction/preprocessing changes materially, clear <code>LUNA_CACHE_DIR</code> or stale chunks keep being served.`,
 };

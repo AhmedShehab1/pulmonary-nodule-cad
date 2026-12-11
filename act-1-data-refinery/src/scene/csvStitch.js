@@ -45,14 +45,14 @@ export function createCsvStitch() {
   const candidatesPlane = createCsvPlane('candidates.csv', [
     'seriesuid',
     'coordX  coordY  coordZ',
-    'class (1 nodule, 0 not)',
-    '~551,065 rows',
+    'class (1 positive, 0 not)',
+    '551,065 rows (V1)',
   ]);
   const annotationsPlane = createCsvPlane('annotations.csv', [
     'seriesuid',
     'coordX  coordY  coordZ',
     'diameter_mm',
-    '~1,186 rows',
+    '1,186 nodules',
   ]);
 
   const laserGeometry = new THREE.BufferGeometry().setAttribute(

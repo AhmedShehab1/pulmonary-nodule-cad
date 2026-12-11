@@ -68,7 +68,7 @@ export function createSpeedup() {
 
   const monolithLabel = createLabel('int16 CT · ~2²⁵ values', HEX_AMBER, 3.6);
   const ringLabel = createLabel('lru_cache(1) RAM → diskcache', HEX_CYAN, 3.8);
-  const cropLabel = createLabel('float32 crop · ~2¹⁵', HEX_CYAN, 3);
+  const cropLabel = createLabel('float32 crop · 73,728 (~2¹⁶)', HEX_CYAN, 3);
   monolithLabel.position.set(-2.6, -1.9, 0);
   ringLabel.position.set(1.2, 1.3, 0);
   cropLabel.position.set(3.2, -0.9, 0);
