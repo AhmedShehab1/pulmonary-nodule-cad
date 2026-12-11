@@ -3,6 +3,7 @@ export default {
   headline: 'Clamp the physics.',
   subtitle: 'Bone glare and scanner artifacts out. The nodule stays.',
   metric: 'ct_a.clip(-1000, 1000) → [−1000, +1000] HU',
+  footnote: 'Procedural illustration — not a real CT scan.',
   state: { slice: 1 },
   camera: [0, 0, 6.8],
   lookAt: [0, -0.55, 0],

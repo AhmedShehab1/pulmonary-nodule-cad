@@ -5,17 +5,18 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Act I — The Data Refinery</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono&family=Newsreader:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles/main.css">
+  <link rel="stylesheet" href="../presentation/shared/styles/main.css">
 </head>
 <body>
   <canvas id="stage"></canvas>
+  <div id="fallback" hidden></div>
   <div id="txt">
     <div id="h"></div>
     <div id="s"></div>
     <div id="m"></div>
   </div>
   <div id="f"></div>
-  <div id="toast">Click or press → to advance · N notes · G overview · ? help</div>
+  <div id="toast" role="status" aria-live="polite">Click or press → to advance · N notes · G overview · M motion · ? help</div>
   <div id="notes">
     <div id="ct"></div>
     <div id="nt"></div>
@@ -27,6 +28,7 @@
       <b>←</b> previous beat<br>
       <b>N</b> speaker notes<br>
       <b>G</b> overview grid<br>
+      <b>M</b> reduced motion<br>
       <b>?</b> this help<br>
       <b>Esc</b> close overlays
     </div>

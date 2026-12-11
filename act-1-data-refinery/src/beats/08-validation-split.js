@@ -1,12 +1,12 @@
 export default {
-  shortTitle: 'Strided Validation Split',
+  shortTitle: 'Patient-Level Validation Split',
   headline: 'Hold some out.',
-  subtitle: 'Sorted nodules, 32 mm down to 4 mm and 0.0 mm. Every 10th goes to validation.',
-  metric: 'val_stride = 10 → [::val_stride]',
-  footnote: 'Illustrated at nodule level — in medical tasks, split at the patient/CT level to prevent leakage.',
+  subtitle: 'Every 10th CT scan (sorted by series_uid) goes to validation — zero scan leakage.',
+  metric: 'val_stride = 10 → sorted(series_uids)[::10]',
+  footnote: '28 of 888 scans shown · each cube is one CT scan (series_uid); zero scan leakage.',
   state: { arc: 1 },
   camera: [0, 1.2, 7.8],
   lookAt: [0, -0.4, 0],
   delayed: [{ delayMs: 1300, state: { lift: 1 } }],
-  notes: `<b>Strided split</b> (<code>LunaDataset.__init__</code>): copies getCandidateInfoList() (so the cached list isn’t mutated), assigns every N-th sample (<code>[::val_stride]</code>, e.g. 10) to validation and deletes those indices from training. Because the list is sorted by class and diameter, both sets get balanced nodule sizes (~32 mm down to 4 mm, plus unmeasured 0.0 mm).<br><b>Three principles.</b> (1) Both splits cover the full variation of real inputs. (2) Neither contains unrepresentative samples unless testing outlier robustness. (3) No leakage — never put the same sample or multiple crops of one nodule in both sets. <b>Caveat:</b> in many medical tasks, split at the patient/CT level so one patient isn’t in both sets.<br><b>Subset-order gotcha.</b> candidateInfo_list only includes scans on disk, so sample indices shift when more LUNA subsets are decompressed.<br><b>Visual inspection</b> (vis.py/Matplotlib) early catches faulty assumptions before hours of training.`,
+  notes: `<b>Patient/scan-level split</b> (<code>_split_by_series</code> in <code>src/pulmonary_cad/data/datasets.py</code>): collects unique <code>series_uid</code> values, sorts them, and assigns every <code>val_stride</code>-th scan (<code>series_uids[::10]</code>) to validation so no CT scan contributes crops to both splits. Across all 888 LUNA16 scans, this assigns <b>89 scans to validation</b> (indices 0, 10, …, 880) and <b>799 scans to training</b>, avoiding the patient-level leakage of candidate-level striding (<code>candidateInfo_list[::val_stride]</code> in Stevens et al.).<br><b>Visual sample.</b> The 3D arc draws a representative sample of <b>28 of the 888 scans</b> (with scans 0, 10, and 20 lifted in amber) to illustrate the stride.<br><b>Nodule sizes &amp; principles.</b> LUNA16 annotates 1,186 nodules ≥ 3 mm across 601 scans (3.25 mm to 32.27 mm, median 6.43 mm in <code>annotations.csv</code>, plus 0.0 mm unmatched positive candidates). Holding out whole scans ensures (1) both splits span real anatomical variation, (2) neither is artificially filtered, and (3) zero patient/scan leakage across train and validation.<br><b>Subset-order gotcha.</b> Because <code>require_on_disk=True</code> filters to extracted subsets, the sorted <code>series_uid</code> set changes when additional subsets are staged.<br><b>Visual inspection</b> (<code>pulmonary_cad/visualization/slices.py</code>: <code>findPositiveSamples</code>, <code>showCandidate</code>) catches pipeline bugs early before GPU training.`,
 };

@@ -1,6 +1,6 @@
-import { CURSOR_IDLE_MS } from '../config/constants.js';
+import { CURSOR_IDLE_MS } from './constants.js';
 
-const IGNORED_CLICK_SELECTOR = '#grid,#notes,#help';
+const IGNORED_CLICK_SELECTOR = '#grid,#notes,#help,#fallback-nav';
 
 /**
  * Binds presentation click navigation, keyboard shortcuts, and idle-cursor hiding.
@@ -11,6 +11,7 @@ export function bindInput({
   onToggleNotes,
   onToggleGrid,
   onToggleHelp,
+  onToggleMotion,
   onCloseOverlays,
   idleDelayMs = CURSOR_IDLE_MS,
 }) {
@@ -28,6 +29,8 @@ export function bindInput({
     N: () => onToggleNotes(),
     g: () => onToggleGrid(),
     G: () => onToggleGrid(),
+    m: () => onToggleMotion && onToggleMotion(),
+    M: () => onToggleMotion && onToggleMotion(),
     '?': () => onToggleHelp(),
     Escape: () => onCloseOverlays(),
   };

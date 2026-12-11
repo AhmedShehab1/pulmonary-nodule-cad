@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AMBER, HEX_AMBER } from '../config/constants.js';
+import { AMBER, HEX_AMBER } from '../../../presentation/shared/constants.js';
 import {
   ADDITIVE_BLENDING,
   createCanvas,
@@ -8,7 +8,7 @@ import {
   createLabel,
   makeMaterial,
   setGroupOpacity,
-} from '../engine/materials.js';
+} from '../../../presentation/shared/materials.js';
 
 const LASER_COUNT = 6;
 
@@ -42,17 +42,17 @@ function createCsvPlane(title, rows) {
  */
 export function createCsvStitch() {
   const group = new THREE.Group();
-  const candidatesPlane = createCsvPlane('candidates.csv', [
+  const candidatesPlane = createCsvPlane('candidates_V2.csv', [
     'seriesuid',
     'coordX  coordY  coordZ',
-    'class (1 nodule, 0 not)',
-    '~551,065 rows',
+    'class (1 positive, 0 not)',
+    '754,975 rows (V2)',
   ]);
   const annotationsPlane = createCsvPlane('annotations.csv', [
     'seriesuid',
     'coordX  coordY  coordZ',
     'diameter_mm',
-    '~1,186 rows',
+    '1,186 annotated nodules',
   ]);
 
   const laserGeometry = new THREE.BufferGeometry().setAttribute(

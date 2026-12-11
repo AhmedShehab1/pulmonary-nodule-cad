@@ -1,0 +1,13 @@
+{
+  "name": "pulmonary-nodule-cad-presentation-tools",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only build tooling for offline single-file presentation HTML bundles.",
+  "scripts": {
+    "build:act-1": "node scripts/build_single_file"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "0.187.0"
+  }
+}

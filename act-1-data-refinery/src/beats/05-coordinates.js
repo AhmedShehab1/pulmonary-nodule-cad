@@ -1,7 +1,7 @@
 export default {
   shortTitle: 'Coordinate Alchemy',
   headline: 'Millimeters become indices.',
-  subtitle: 'Patient LPS (_xyz) → array (_irc) · voxels 1.125 × 1.125 × 2.5 mm',
+  subtitle: 'Patient LPS (_xyz) → array (_irc) · e.g. 1.125 × 1.125 × 2.5 mm voxels',
   metric: 'coords_xyz = D · (cri ⊙ vxSize) + origin',
   state: { lattice: 1 },
   camera: [0, 0, 5.5],

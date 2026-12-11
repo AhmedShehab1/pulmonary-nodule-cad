@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { AMBER, CT_SIZE, NODULE_PIXEL, SLICE_COUNT } from '../config/constants.js';
-import { ADDITIVE_BLENDING, makeMaterial, setGroupOpacity } from '../engine/materials.js';
+import { AMBER } from '../../../presentation/shared/constants.js';
+import { ADDITIVE_BLENDING, makeMaterial, setGroupOpacity } from '../../../presentation/shared/materials.js';
+import { CT_SIZE, NODULE_PIXEL, SLICE_COUNT } from '../config/constants.js';
 
 /**
  * Creates the floating 14-slice axial CT stack and its pulsing amber nodule.

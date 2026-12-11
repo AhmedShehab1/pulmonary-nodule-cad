@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import {
   AMBER,
-  CROP_STREAM_COUNT,
   CYAN,
   HEX_AMBER,
   HEX_CYAN,
-} from '../config/constants.js';
+} from '../../../presentation/shared/constants.js';
 import {
   createEdges,
   createGlassBox,
   createLabel,
   makeMaterial,
   setGroupOpacity,
-} from '../engine/materials.js';
+} from '../../../presentation/shared/materials.js';
+import { CROP_STREAM_COUNT } from '../config/constants.js';
 
 function createMonolith() {
   const monolith = new THREE.Group();
@@ -67,8 +67,8 @@ export function createSpeedup() {
   );
 
   const monolithLabel = createLabel('int16 CT · ~2²⁵ values', HEX_AMBER, 3.6);
-  const ringLabel = createLabel('lru_cache(1) RAM → diskcache', HEX_CYAN, 3.8);
-  const cropLabel = createLabel('float32 crop · ~2¹⁵', HEX_CYAN, 3);
+  const ringLabel = createLabel('lru_cache(maxsize=1) RAM → gzip FanoutCache', HEX_CYAN, 3.8);
+  const cropLabel = createLabel('float32 crop · 73,728 (~2¹⁶)', HEX_CYAN, 3);
   monolithLabel.position.set(-2.6, -1.9, 0);
   ringLabel.position.set(1.2, 1.3, 0);
   cropLabel.position.set(3.2, -0.9, 0);

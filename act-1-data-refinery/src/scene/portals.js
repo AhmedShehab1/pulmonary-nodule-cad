@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { AMBER, GREY, HEX_AMBER, HEX_GREY } from '../config/constants.js';
+import { AMBER, GREY, HEX_AMBER, HEX_GREY } from '../../../presentation/shared/constants.js';
 import {
   createGlassBox,
   createLabel,
   makeMaterial,
   setGroupOpacity,
-} from '../engine/materials.js';
+} from '../../../presentation/shared/materials.js';
 
 const PORTAL_SPECS = [
   { label: 'ACT I · LIT', portalX: -6, color: AMBER, hexColor: HEX_AMBER, lit: true },
