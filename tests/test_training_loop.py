@@ -7,6 +7,7 @@ import math
 
 import pytest
 import torch
+from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 from torch.utils.data import DataLoader, Dataset
 
 from pulmonary_cad.models import NoduleClassifier3D
@@ -286,3 +287,46 @@ def test_end_to_end_train_and_zero_positive_validation(tmp_path, monkeypatch, ca
     assert "E1 val" in caplog.text
     assert "E2 trn" in caplog.text
     assert "E2 val" in caplog.text
+
+
+def test_end_to_end_train_logs_tensorboard_distributions_and_clears_buffer(
+    tmp_path,
+    monkeypatch,
+):
+    """train() logs scalars, pr/curve, and split histograms, then empties cached predictions."""
+    torch.manual_seed(42)
+    cfg = TrainingConfig(
+        epochs=2,
+        batch_size=4,
+        num_workers=0,
+        conv_channels=4,
+        runs_dir=tmp_path,
+        use_amp=False,
+        enable_tensorboard=True,
+        save_checkpoints=False,
+    )
+    trainer = NoduleClassifierTrainer(cfg, device=torch.device("cpu"))
+    train_ds = SyntheticNoduleDataset([0, 1, 0, 1, 0, 1], seed=7)
+    val_ds = SyntheticNoduleDataset([0, 1, 0, 1], seed=8)
+
+    monkeypatch.setattr(
+        trainer,
+        "init_train_dataloader",
+        lambda: DataLoader(train_ds, batch_size=4, shuffle=False),
+    )
+    monkeypatch.setattr(
+        trainer,
+        "init_val_dataloader",
+        lambda: DataLoader(val_ds, batch_size=4, shuffle=False),
+    )
+
+    trainer.train()
+
+    assert trainer._epoch_predictions == {}
+    for split in ("trn", "val"):
+        acc = EventAccumulator(str(trainer.run_dir / "tb" / split))
+        acc.Reload()
+        tags = acc.Tags()
+        assert "loss/all" in tags["scalars"]
+        assert {"prob/pos", "prob/neg"} <= set(tags["histograms"])
+        assert "pr/curve" in tags["tensors"]

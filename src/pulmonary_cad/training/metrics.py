@@ -46,6 +46,55 @@ class EpochMetrics:
         return scalars
 
 
+def _normalize_prediction_tensors(
+    labels: torch.Tensor,
+    pos_probs: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Validate 1D prediction tensors and normalize to detached CPU int64/float32."""
+    if labels.ndim != 1 or pos_probs.ndim != 1:
+        raise ValueError(
+            "labels and pos_probs must be 1D tensors, got shapes "
+            f"{tuple(labels.shape)} and {tuple(pos_probs.shape)}"
+        )
+
+    if labels.numel() == 0:
+        raise ValueError("EpochPredictions requires at least one sample.")
+
+    if labels.shape != pos_probs.shape:
+        raise ValueError(
+            "labels and pos_probs must have identical lengths, got "
+            f"{labels.numel()} and {pos_probs.numel()}"
+        )
+
+    return (
+        (labels.detach() > 0.5).to(device="cpu", dtype=torch.int64),
+        pos_probs.detach().to(device="cpu", dtype=torch.float32),
+    )
+
+
+@dataclass(frozen=True, eq=False)
+class EpochPredictions:
+    """Per-sample binary labels and positive probabilities for one epoch split.
+
+    Attributes
+    ----------
+    labels:
+        1D detached CPU ``torch.int64`` binary tensor with values in ``{0, 1}``
+        and shape ``(N,)``.
+    pos_probs:
+        1D detached CPU ``torch.float32`` tensor of predicted positive-class
+        probabilities in ``[0.0, 1.0]`` with shape ``(N,)``.
+    """
+
+    labels: torch.Tensor
+    pos_probs: torch.Tensor
+
+    def __post_init__(self) -> None:
+        labels, pos_probs = _normalize_prediction_tensors(self.labels, self.pos_probs)
+        object.__setattr__(self, "labels", labels)
+        object.__setattr__(self, "pos_probs", pos_probs)
+
+
 def _validate_threshold(threshold: float) -> None:
     """Validate that decision threshold is a finite number in ``[0.0, 1.0]``."""
     if isinstance(threshold, bool) or not math.isfinite(threshold):

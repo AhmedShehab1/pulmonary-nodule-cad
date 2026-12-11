@@ -6,6 +6,7 @@ import logging
 import math
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,12 @@ import pulmonary_cad.data.datasets as datasets_mod
 import pulmonary_cad.data.prepcache as prepcache_mod
 from pulmonary_cad.data.datasets import CandidateInfoTuple, LunaDataset
 from pulmonary_cad.data.prepcache import warm_candidate_cache
-from pulmonary_cad.training import EpochMetrics, NoduleClassifierTrainer, TrainingConfig
+from pulmonary_cad.training import (
+    EpochMetrics,
+    EpochPredictions,
+    NoduleClassifierTrainer,
+    TrainingConfig,
+)
 from pulmonary_cad.utils.logging import PACKAGE_LOGGER_NAME
 
 
@@ -163,6 +169,65 @@ def test_tensorboard_skips_nan_metrics_and_uses_sample_step(tmp_path):
         events = acc.Scalars(tag)
         assert len(events) == 1
         assert events[0].step == 42
+
+
+def _load_tb_events(trainer: NoduleClassifierTrainer, split: str) -> EventAccumulator:
+    """Reload TensorBoard events recorded under ``run_dir/tb/<split>``."""
+    acc = EventAccumulator(str(trainer.run_dir / "tb" / split))
+    acc.Reload()
+    return acc
+
+
+def test_tensorboard_logs_pr_curve_and_split_histograms(tmp_path):
+    """log_metrics writes pr/curve and split probability histograms at sample step."""
+    trainer = _make_trainer(tmp_path)
+    trainer.total_training_samples = 32
+    preds = EpochPredictions(
+        labels=torch.tensor([0, 1, 0, 1]),
+        pos_probs=torch.tensor([0.2, 0.8, 0.4, 0.6]),
+    )
+
+    trainer.log_metrics(1, "val", _make_metrics(), predictions=preds)
+    trainer.close_writers()
+
+    acc = _load_tb_events(trainer, "val")
+    assert {"prob/pos", "prob/neg"} <= set(acc.Tags()["histograms"])
+    assert "pr/curve" in acc.Tags()["tensors"]
+    assert acc.Histograms("prob/pos")[0].step == 32
+    assert acc.Histograms("prob/neg")[0].step == 32
+    assert acc.Tensors("pr/curve")[0].step == 32
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected_present", "expected_absent"),
+    [
+        ([0, 0, 0], "prob/neg", "prob/pos"),
+        ([1, 1, 1], "prob/pos", "prob/neg"),
+    ],
+)
+def test_tensorboard_skips_empty_class_distributions_without_warnings(
+    tmp_path,
+    labels: list[int],
+    expected_present: str,
+    expected_absent: str,
+):
+    """Single-class predictions omit pr/curve and the empty class histogram cleanly."""
+    trainer = _make_trainer(tmp_path)
+    trainer.total_training_samples = 16
+    preds = EpochPredictions(
+        labels=torch.tensor(labels),
+        pos_probs=torch.tensor([0.2, 0.5, 0.8]),
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        trainer.log_metrics(1, "val", _make_metrics(), predictions=preds)
+    trainer.close_writers()
+
+    acc = _load_tb_events(trainer, "val")
+    assert expected_present in acc.Tags()["histograms"]
+    assert expected_absent not in acc.Tags()["histograms"]
+    assert "pr/curve" not in acc.Tags()["tensors"]
 
 
 def test_checkpoint_roundtrip_weights_only_and_atomic(tmp_path):

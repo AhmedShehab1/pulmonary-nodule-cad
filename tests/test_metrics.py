@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import warnings
 
 import pytest
 import torch
 
-from pulmonary_cad.training import EpochMetrics, compute_classification_metrics
+from pulmonary_cad.training import (
+    EpochMetrics,
+    EpochPredictions,
+    compute_classification_metrics,
+)
 from pulmonary_cad.training.metrics import format_metrics_lines
 
 
@@ -262,3 +267,44 @@ def test_precision_recall_f1_zero_prediction_and_imbalance():
     assert one_hit_two_false.precision == pytest.approx(1 / 3)
     assert one_hit_two_false.recall == pytest.approx(1 / 2)
     assert one_hit_two_false.f1 == pytest.approx(2 * 1 / (2 * 1 + 2 + 1))
+
+
+def test_epoch_predictions_normalizes_and_is_frozen():
+    """EpochPredictions detaches to CPU int64/float32 tensors and rejects mutation."""
+    labels = torch.tensor([0.0, 1.0, 1.0], dtype=torch.float32)
+    pos_probs = torch.tensor([0.1, 0.7, 0.9], dtype=torch.float64, requires_grad=True)
+
+    preds = EpochPredictions(labels=labels, pos_probs=pos_probs)
+
+    assert preds.labels.dtype == torch.int64
+    assert preds.labels.device.type == "cpu"
+    assert not preds.labels.requires_grad
+    assert torch.equal(preds.labels, torch.tensor([0, 1, 1], dtype=torch.int64))
+
+    assert preds.pos_probs.dtype == torch.float32
+    assert preds.pos_probs.device.type == "cpu"
+    assert not preds.pos_probs.requires_grad
+    assert torch.allclose(
+        preds.pos_probs, torch.tensor([0.1, 0.7, 0.9], dtype=torch.float32)
+    )
+
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        preds.labels = torch.tensor([0, 1, 1], dtype=torch.int64)  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("labels", "pos_probs"),
+    [
+        (torch.zeros(2, 1), torch.zeros(2)),
+        (torch.zeros(2), torch.zeros(2, 1)),
+        (torch.tensor([]), torch.tensor([])),
+        (torch.tensor([0, 1]), torch.tensor([0.2, 0.5, 0.8])),
+    ],
+)
+def test_epoch_predictions_invalid_inputs_raise_value_error(
+    labels: torch.Tensor,
+    pos_probs: torch.Tensor,
+):
+    """Non-1D, empty, or mismatched-length prediction tensors raise ValueError."""
+    with pytest.raises(ValueError):
+        EpochPredictions(labels=labels, pos_probs=pos_probs)

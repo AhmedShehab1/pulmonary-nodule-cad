@@ -25,6 +25,7 @@ from pulmonary_cad.models import NoduleClassifier3D
 from pulmonary_cad.training.config import TrainingConfig
 from pulmonary_cad.training.metrics import (
     EpochMetrics,
+    EpochPredictions,
     compute_classification_metrics,
     format_metrics_lines,
 )
@@ -46,20 +47,55 @@ def _extract_target_indices(label_tensor: torch.Tensor) -> torch.Tensor:
     )
 
 
-def _aggregate_epoch_metrics(
+def _aggregate_epoch_outputs(
     label_chunks: list[torch.Tensor],
     prob_chunks: list[torch.Tensor],
     loss_chunks: list[torch.Tensor],
     split_name: str,
-) -> tuple[EpochMetrics, int]:
-    """Concatenate per-batch CPU chunks and compute epoch classification metrics."""
+) -> tuple[EpochMetrics, EpochPredictions, int]:
+    """Concatenate per-batch CPU chunks into epoch metrics and per-sample predictions."""
     if not label_chunks:
         raise ValueError(f"{split_name} DataLoader yielded zero batches.")
 
     labels = torch.cat(label_chunks)
     pos_probs = torch.cat(prob_chunks)
     losses = torch.cat(loss_chunks)
-    return compute_classification_metrics(labels, pos_probs, losses), int(labels.numel())
+    metrics = compute_classification_metrics(labels, pos_probs, losses)
+    predictions = EpochPredictions(labels=labels, pos_probs=pos_probs)
+    return metrics, predictions, int(labels.numel())
+
+
+def _write_finite_scalars(
+    writer: SummaryWriter,
+    metrics: EpochMetrics,
+    step: int,
+) -> None:
+    """Write all finite scalar metrics for one epoch to ``writer``."""
+    for tag, value in metrics.to_scalar_dict().items():
+        if math.isfinite(value):
+            writer.add_scalar(tag, value, global_step=step)
+
+
+def _log_tb_distributions(
+    writer: SummaryWriter,
+    predictions: EpochPredictions,
+    step: int,
+) -> None:
+    """Write the PR curve and split positive-probability histograms for one epoch."""
+    finite_mask = torch.isfinite(predictions.pos_probs)
+    labels = predictions.labels[finite_mask]
+    probs = predictions.pos_probs[finite_mask]
+    pos_mask = labels == 1
+    neg_mask = labels == 0
+    has_pos = bool(pos_mask.any())
+    has_neg = bool(neg_mask.any())
+
+    if has_pos and has_neg:
+        writer.add_pr_curve("pr/curve", labels, probs, global_step=step)
+    if has_pos:
+        writer.add_histogram("prob/pos", probs[pos_mask], global_step=step)
+    if has_neg:
+        writer.add_histogram("prob/neg", probs[neg_mask], global_step=step)
 
 
 def _checkpoint_score(metrics: EpochMetrics, metric_name: str) -> float:
@@ -119,6 +155,7 @@ class NoduleClassifierTrainer:
         self.optimizer: torch.optim.Optimizer = self.init_optimizer()
 
         self.total_training_samples: int = 0
+        self._epoch_predictions: dict[str, EpochPredictions] = {}
         self.trn_writer: SummaryWriter | None = None
         self.val_writer: SummaryWriter | None = None
         self.best_val_score: float = -math.inf
@@ -263,9 +300,10 @@ class NoduleClassifierTrainer:
             prob_chunks.append(batch_probs)
             loss_chunks.append(batch_losses)
 
-        metrics, sample_count = _aggregate_epoch_metrics(
+        metrics, predictions, sample_count = _aggregate_epoch_outputs(
             label_chunks, prob_chunks, loss_chunks, split_name="Training"
         )
+        self._epoch_predictions["trn"] = predictions
         self.total_training_samples += sample_count
         return metrics
 
@@ -286,9 +324,10 @@ class NoduleClassifierTrainer:
                 prob_chunks.append(batch_probs)
                 loss_chunks.append(batch_losses)
 
-        metrics, _ = _aggregate_epoch_metrics(
+        metrics, predictions, _ = _aggregate_epoch_outputs(
             label_chunks, prob_chunks, loss_chunks, split_name="Validation"
         )
+        self._epoch_predictions["val"] = predictions
         return metrics
 
     def _init_tensorboard_writers(self) -> None:
@@ -322,8 +361,14 @@ class NoduleClassifierTrainer:
         assert writer is not None
         return writer
 
-    def log_metrics(self, epoch: int, split: str, metrics: EpochMetrics) -> None:
-        """Log formatted metrics to console and finite scalars to TensorBoard."""
+    def log_metrics(
+        self,
+        epoch: int,
+        split: str,
+        metrics: EpochMetrics,
+        predictions: EpochPredictions | None = None,
+    ) -> None:
+        """Log formatted metrics to console and scalars/distributions to TensorBoard."""
         for line in format_metrics_lines(epoch, split, metrics):
             log.info("%s", line)
 
@@ -331,13 +376,9 @@ class NoduleClassifierTrainer:
             return
 
         writer = self._resolve_tensorboard_writer(split)
-        for tag, value in metrics.to_scalar_dict().items():
-            if math.isfinite(value):
-                writer.add_scalar(
-                    tag,
-                    value,
-                    global_step=self.total_training_samples,
-                )
+        _write_finite_scalars(writer, metrics, self.total_training_samples)
+        if predictions is not None:
+            _log_tb_distributions(writer, predictions, self.total_training_samples)
         # Flush immediately so network/Drive FUSE mounts persist events each epoch.
         writer.flush()
 
@@ -439,10 +480,20 @@ class NoduleClassifierTrainer:
             for epoch in range(1, self.config.epochs + 1):
                 _shuffle_balanced_samples(train_dl)
                 trn_metrics = self.train_epoch(epoch, train_dl)
-                self.log_metrics(epoch, "trn", trn_metrics)
+                self.log_metrics(
+                    epoch,
+                    "trn",
+                    trn_metrics,
+                    predictions=self._epoch_predictions.pop("trn", None),
+                )
 
                 val_metrics = self.validate_epoch(epoch, val_dl)
-                self.log_metrics(epoch, "val", val_metrics)
+                self.log_metrics(
+                    epoch,
+                    "val",
+                    val_metrics,
+                    predictions=self._epoch_predictions.pop("val", None),
+                )
                 self._save_epoch_checkpoints(epoch, val_metrics)
 
                 history.append({"trn": trn_metrics, "val": val_metrics})
