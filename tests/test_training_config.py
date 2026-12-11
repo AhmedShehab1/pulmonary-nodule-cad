@@ -95,7 +95,8 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
     assert default_cfg.batch_size == 32
     assert default_cfg.num_workers == 2
     assert default_cfg.lr == 0.001
-    assert default_cfg.momentum == 0.99
+    assert default_cfg.momentum == 0.9
+    assert TrainingConfig.from_cli([]).momentum == 0.9
     assert default_cfg.val_stride == 10
     assert default_cfg.conv_channels == 8
     assert default_cfg.comment == "baseline"

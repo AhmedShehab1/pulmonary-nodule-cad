@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pytest
 import torch
 from torch import nn
@@ -92,7 +94,7 @@ def test_classifier_rejects_invalid_arguments(kwargs):
 
 
 def test_classifier_weight_initialization():
-    """Conv3d/Linear layers use Kaiming normal weights with zero biases; BatchNorm stays default."""
+    """Conv3d uses Kaiming normal, Linear head uses Xavier normal, biases are zero, and BatchNorm stays default."""
     torch.manual_seed(0)
     model = NoduleClassifier3D()
 
@@ -109,13 +111,16 @@ def test_classifier_weight_initialization():
         assert torch.equal(conv.bias, torch.zeros_like(conv.bias))
         assert torch.isfinite(conv.weight).all()
         assert abs(conv.weight.mean().item()) < 0.1
-        assert conv.weight.std().item() > 0.0
+        expected_std = math.sqrt(2.0 / (conv.out_channels * math.prod(conv.kernel_size)))
+        assert conv.weight.std().item() == pytest.approx(expected_std, rel=0.25)
 
     for linear in linear_layers:
         assert linear.bias is not None
         assert torch.equal(linear.bias, torch.zeros_like(linear.bias))
         assert torch.isfinite(linear.weight).all()
-        assert linear.weight.std().item() > 0.0
+        expected_std = math.sqrt(2.0 / (linear.in_features + linear.out_features))
+        assert linear.weight.std().item() < 0.15
+        assert linear.weight.std().item() == pytest.approx(expected_std, rel=0.25)
 
     for bn in bn_layers:
         assert torch.equal(bn.weight, torch.ones_like(bn.weight))

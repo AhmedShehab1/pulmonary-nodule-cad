@@ -164,7 +164,7 @@ class TrainingConfig:
     batch_size: int = 32
     num_workers: int = 2
     lr: float = 0.001
-    momentum: float = 0.99
+    momentum: float = 0.9
     val_stride: int = 10
     balance_ratio: int = 0
     epoch_size: int = 200_000
@@ -271,7 +271,7 @@ def _add_runtime_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--momentum",
         type=float,
-        default=0.99,
+        default=0.9,
         help="SGD optimizer momentum factor.",
     )
     parser.add_argument(

@@ -102,17 +102,25 @@ class NoduleClassifier3D(nn.Module):
         self._init_weights()
 
     def _init_weights(self) -> None:
-        """Initialize Conv3d and Linear weights with Kaiming normal and zero biases."""
+        """Initialize Conv3d with Kaiming normal, Linear head with Xavier normal, and biases to zero.
+
+        The linear classification head feeds softmax/cross-entropy rather than ReLU,
+        so Xavier normal avoids oversized initial logits and early gradient spikes.
+        """
         for module in self.modules():
-            if isinstance(module, (nn.Conv3d, nn.Linear)):
+            if isinstance(module, nn.Conv3d):
                 nn.init.kaiming_normal_(
                     module.weight,
                     a=0,
                     mode="fan_out",
                     nonlinearity="relu",
                 )
-                if module.bias is not None:
-                    nn.init.zeros_(module.bias)
+            elif isinstance(module, nn.Linear):
+                nn.init.xavier_normal_(module.weight)
+            else:
+                continue
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
 
     def forward(self, input_batch: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Run forward pass and return ``(logits, probabilities)`` of shape ``(B, 2)``."""
