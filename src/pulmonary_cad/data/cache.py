@@ -20,6 +20,16 @@ _INT16_MIN = np.iinfo(np.int16).min
 _INT16_MAX = np.iinfo(np.int16).max
 
 
+def _validate_float_hu_range(chunk: np.ndarray) -> None:
+    """Reject NaN/Inf or out-of-int16-range floating-point HU arrays."""
+    if not np.isfinite(chunk).all():
+        raise ValueError("HU crop contains non-finite values (NaN or Inf).")
+    if float(chunk.min()) < _INT16_MIN or float(chunk.max()) > _INT16_MAX:
+        raise ValueError(
+            f"HU crop values outside int16 range [{_INT16_MIN}, {_INT16_MAX}]."
+        )
+
+
 def encode_hu_crop(
     chunk: np.ndarray,
     center_irc: IrcTuple | Sequence[int],
@@ -37,12 +47,7 @@ def encode_hu_crop(
             f"Expected 3-element center_irc, got {len(center_irc)} elements"
         )
     if np.issubdtype(chunk.dtype, np.floating):
-        if not np.isfinite(chunk).all():
-            raise ValueError("HU crop contains non-finite values (NaN or Inf).")
-        if float(chunk.min()) < _INT16_MIN or float(chunk.max()) > _INT16_MAX:
-            raise ValueError(
-                f"HU crop values outside int16 range [{_INT16_MIN}, {_INT16_MAX}]."
-            )
+        _validate_float_hu_range(chunk)
 
     chunk_i16 = np.ascontiguousarray(chunk, dtype="<i2")
     if not np.array_equal(chunk_i16, chunk):
@@ -69,7 +74,7 @@ def decode_hu_crop(payload: bytes) -> tuple[np.ndarray, IrcTuple]:
             f"got {len(payload)}"
         )
     depth, height, width, ci, cr, cc = _CROP_HEADER.unpack_from(payload, 0)
-    if depth < 0 or height < 0 or width < 0:
+    if min(depth, height, width) < 0:
         raise ValueError(
             f"Corrupt HU crop shape in header: {(depth, height, width)!r}"
         )
