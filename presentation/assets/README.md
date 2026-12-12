@@ -71,6 +71,10 @@ Every exported real asset must have an entry in the act's `manifest.json` before
 }
 ```
 
+## Act II Run Records (`presentation/assets/act-2/runs/`)
+
+Recorded JSON summaries and evaluation reports for Act II classifier runs (`run_summary.json`, `eval_val.json`, `eval_test.json`, and `index.json`) are collected exclusively by `scripts/collect_run_summaries.py`. See `presentation/assets/act-2/runs/README.md` for schema and de-identification rules. Checkpoints (`.pt`) and TensorBoard event files stay on Drive/local `runs/` and are never copied here.
+
 ## Rules
 - Never edit exported evidence images manually (no hand-drawn annotations, recoloring, or cropping outside the generating script/notebook).
 - Keep `series_uid` strictly in `manifest.json` — never render `series_uid` on screen or embed it into `beat02_candidates.json` or the offline single-file HTML bundle.
