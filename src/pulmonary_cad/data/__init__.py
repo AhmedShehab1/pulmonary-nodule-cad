@@ -28,6 +28,17 @@ from pulmonary_cad.data.masks import (
     getAnnotationsByUid,
     getCtMask,
 )
+from pulmonary_cad.data.seg_datasets import (
+    LunaSegmentationDataset,
+    SegSampleTuple,
+    SeriesSegInfo,
+    cropSample,
+    extractSegChunk,
+    getCtSegChunk,
+    getSegSeriesList,
+    getSeriesSegInfo,
+    getWindowSliceIndices,
+)
 
 if TYPE_CHECKING:
     from pulmonary_cad.data.prepcache import warm_candidate_cache
@@ -55,6 +66,15 @@ __all__ = [
     "buildNoduleMask",
     "getAnnotationsByUid",
     "getCtMask",
+    "LunaSegmentationDataset",
+    "SegSampleTuple",
+    "SeriesSegInfo",
+    "cropSample",
+    "extractSegChunk",
+    "getCtSegChunk",
+    "getSegSeriesList",
+    "getSeriesSegInfo",
+    "getWindowSliceIndices",
     "warm_candidate_cache",
 ]
 
