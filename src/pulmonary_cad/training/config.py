@@ -47,6 +47,16 @@ def _validate_non_negative_int(value: int, name: str) -> None:
         raise ValueError(f"{name} must be non-negative, got {value}")
 
 
+def _validate_optional_seed(value: int | None) -> None:
+    """Raise ``ValueError`` when ``seed`` is neither ``None`` nor a non-negative int."""
+    if value is None:
+        return
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"seed must be None or a non-negative integer, got {value!r}")
+    if value < 0:
+        raise ValueError(f"seed must be None or a non-negative integer, got {value!r}")
+
+
 def _validate_optimizer_params(lr: float, momentum: float) -> None:
     """Validate finite learning rate and momentum bounds."""
     if not math.isfinite(lr) or lr <= 0:
@@ -181,12 +191,14 @@ class TrainingConfig:
     enable_tensorboard: bool = True
     save_checkpoints: bool = True
     checkpoint_metric: str = "f1"
+    seed: int | None = None
 
     def __post_init__(self) -> None:
         for name in ("epochs", "batch_size", "epoch_size", "conv_channels"):
             _validate_positive_int(getattr(self, name), name)
         for name in ("num_workers", "val_stride", "balance_ratio"):
             _validate_non_negative_int(getattr(self, name), name)
+        _validate_optional_seed(self.seed)
         _validate_optimizer_params(self.lr, self.momentum)
         _validate_checkpoint_metric(self.checkpoint_metric)
         _validate_augmentation_params(
@@ -239,6 +251,7 @@ class TrainingConfig:
             enable_tensorboard=args.enable_tensorboard,
             save_checkpoints=args.save_checkpoints,
             checkpoint_metric=args.checkpoint_metric,
+            seed=args.seed,
         )
 
 
@@ -303,6 +316,12 @@ def _add_runtime_arguments(parser: argparse.ArgumentParser) -> None:
         action=argparse.BooleanOptionalAction,
         default=True,
         help="Enable automatic mixed precision during CUDA training.",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Optional random seed for Python, NumPy, PyTorch, and DataLoader shuffling.",
     )
 
 
