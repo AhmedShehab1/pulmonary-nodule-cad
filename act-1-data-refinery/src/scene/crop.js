@@ -14,19 +14,24 @@ import {
   CROP_WIDTH,
 } from '../config/constants.js';
 
-const REAL_CROP_DISPLAY_COLOR = new THREE.Color(2.4, 2.5, 2.65);
+const MAX_PROJECTION_BLENDING = Object.freeze({
+  blending: THREE.CustomBlending,
+  blendEquation: THREE.MaxEquation,
+  blendSrc: THREE.SrcAlphaFactor,
+  blendDst: THREE.OneFactor,
+});
 
-function resolveCropSliceStyle(hasRealSlices, distanceFromCenter) {
+function createCropSliceMesh(sliceTexture, hasRealSlices, distanceFromCenter) {
+  const blendingProps = hasRealSlices ? MAX_PROJECTION_BLENDING : ADDITIVE_BLENDING;
+  const baseOpacity = hasRealSlices ? 1 : 0.75 - distanceFromCenter * 0.4;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(CROP_WIDTH * 0.94, CROP_WIDTH * 0.94),
+    makeMaterial(THREE.MeshBasicMaterial, { map: sliceTexture, ...blendingProps }, baseOpacity),
+  );
   if (hasRealSlices) {
-    return {
-      color: REAL_CROP_DISPLAY_COLOR,
-      opacity: 0.88 - distanceFromCenter * 0.35,
-    };
+    mesh.renderOrder = 1;
   }
-  return {
-    color: 0xffffff,
-    opacity: 0.75 - distanceFromCenter * 0.4,
-  };
+  return mesh;
 }
 
 /**
@@ -36,38 +41,36 @@ function resolveCropSliceStyle(hasRealSlices, distanceFromCenter) {
 export function createCrop({ cropTexture, cropSliceTextures = null }) {
   const group = new THREE.Group();
   const dimensions = [CROP_WIDTH, CROP_WIDTH, CROP_DEPTH];
-  group.add(
-    createEdges(dimensions, CYAN, 1),
-    createGlassBox(dimensions, CYAN, 0.1),
-  );
-
   const hasRealSlices = Array.isArray(cropSliceTextures);
+
+  const edges = createEdges(dimensions, CYAN, 1);
+  const glassBox = createGlassBox(dimensions, CYAN, hasRealSlices ? 0.06 : 0.1);
+  if (hasRealSlices) {
+    edges.renderOrder = 3;
+    glassBox.renderOrder = 3;
+  }
+  group.add(edges, glassBox);
+
   for (let sliceIndex = 0; sliceIndex < CROP_SLICES; sliceIndex++) {
     const distanceFromCenter = Math.abs(sliceIndex - (CROP_SLICES - 1) / 2) / 3.5;
     const sliceTexture = hasRealSlices ? cropSliceTextures[sliceIndex] : cropTexture;
-    const sliceStyle = resolveCropSliceStyle(hasRealSlices, distanceFromCenter);
-    const slice = new THREE.Mesh(
-      new THREE.PlaneGeometry(CROP_WIDTH * 0.94, CROP_WIDTH * 0.94),
-      makeMaterial(
-        THREE.MeshBasicMaterial,
-        { map: sliceTexture, color: sliceStyle.color, ...ADDITIVE_BLENDING },
-        sliceStyle.opacity,
-      ),
-    );
+    const slice = createCropSliceMesh(sliceTexture, hasRealSlices, distanceFromCenter);
     slice.position.z = (sliceIndex - (CROP_SLICES - 1) / 2) * ((CROP_DEPTH * 0.9) / (CROP_SLICES - 1));
     group.add(slice);
   }
 
-  group.add(
-    new THREE.Mesh(
-      new THREE.SphereGeometry(0.035, 16, 16),
-      makeMaterial(THREE.MeshStandardMaterial, {
-        color: AMBER,
-        emissive: AMBER,
-        emissiveIntensity: 3,
-      }),
-    ),
+  const centerMarker = new THREE.Mesh(
+    new THREE.SphereGeometry(0.035, 16, 16),
+    makeMaterial(THREE.MeshStandardMaterial, {
+      color: AMBER,
+      emissive: AMBER,
+      emissiveIntensity: 3,
+    }),
   );
+  if (hasRealSlices) {
+    centerMarker.renderOrder = 2;
+  }
+  group.add(centerMarker);
 
   const pullTarget = new THREE.Vector3(...CROP_PULL_TARGET);
 
