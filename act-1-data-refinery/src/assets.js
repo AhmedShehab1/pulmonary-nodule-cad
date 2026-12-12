@@ -1,5 +1,6 @@
-import { createCanvas, createCanvasTexture } from '../../presentation/shared/materials.js';
+import { createCanvas } from '../../presentation/shared/materials.js';
 import { CROP_SLICES } from './config/constants.js';
+import { createCalibratedTexture } from './textures/displayCalibration.js';
 
 const ACT1_ASSETS_BASE = '../presentation/assets/act-1';
 const ASSET_FETCH_TIMEOUT_MS = 2500;
@@ -7,6 +8,8 @@ const HAYSTACK_TARGET_RADIUS = 3.25;
 
 const PROCEDURAL_BEAT02_NOTE =
   '<b>Visual honesty.</b> The 3,000 cyan points and 7 amber needles are a visual metaphor, not to scale.';
+const PROCEDURAL_BEAT04_CLIP_NOTE =
+  '<b>Clipping</b> <code>ct_a.clip(-1000,1000,ct_a)</code>: below −1000 (scanner out-of-field-of-view markers) → air; above +1000 (dense bone, metal implants) capped — irrelevant to lung nodules and can skew normalization layers like BatchNorm.';
 const PROCEDURAL_BEAT04_NOTE =
   '<i>The slice is a procedural illustration, not a real scan.</i>';
 
@@ -118,6 +121,19 @@ function formatSignedHu(value) {
   return '0';
 }
 
+function buildBeat02RealFootnote(beat02) {
+  const full = beat02.fullCounts;
+  const exported = beat02.exportedCounts;
+  if (!full || !exported) {
+    return 'Shown: one validation scan';
+  }
+  const candText =
+    exported.total < full.total
+      ? `${exported.total.toLocaleString('en-US')} of ${full.total.toLocaleString('en-US')} candidates`
+      : `${full.total.toLocaleString('en-US')} candidates`;
+  return `Shown: one validation scan · ${candText} · ${full.positives.toLocaleString('en-US')} positive`;
+}
+
 function buildBeat02RealNote(beat02) {
   const full = beat02.fullCounts;
   const exported = beat02.exportedCounts;
@@ -136,16 +152,38 @@ function buildBeat02RealNote(beat02) {
   );
 }
 
+function formatHuRangeText(trueHuRange) {
+  const [minHu, maxHu] = trueHuRange || [-1000, 1000];
+  return `[${formatSignedHu(minHu)}, ${formatSignedHu(maxHu)}] HU`;
+}
+
+function buildBeat04RealSubtitle(beat04) {
+  const rangeText = formatHuRangeText(beat04.trueHuRange);
+  return `${rangeText} (out-of-field padding & dense bone) clamped to [−1,000, +1,000] HU.`;
+}
+
+function buildBeat04RealClipNote(beat04) {
+  const rangeText = formatHuRangeText(beat04.trueHuRange);
+  return (
+    `<b>Clipping</b> <code>ct_a.clip(-1000,1000,ct_a)</code>: clamps this scan’s unclipped ` +
+    `${rangeText} range (out-of-field padding below −1,000 HU and dense bone above +1,000 HU) ` +
+    `to [−1,000, +1,000] HU — preventing extreme outliers from compressing lung contrast or ` +
+    `skewing normalization layers like BatchNorm.`
+  );
+}
+
 function buildBeat04RealNote(beat04) {
-  const [minHu, maxHu] = beat04.trueHuRange || [-1000, 1000];
+  const rangeText = formatHuRangeText(beat04.trueHuRange);
   const dims = beat04.sliceDims ? `${beat04.sliceDims[0]}×${beat04.sliceDims[1]}` : '512×512';
   const diameterText = Number.isFinite(beat04.diameterMm)
-    ? `, annotated ${beat04.diameterMm.toFixed(2)} mm nodule`
+    ? `, annotated ${beat04.diameterMm.toFixed(2)} mm`
+    : '';
+  const coordText = beat04.realNodule
+    ? ` at row ${beat04.realNodule.pixelY}, col ${beat04.realNodule.pixelX}`
     : '';
   return (
-    `<i>Real LUNA16 validation-split protagonist axial slice (${dims}${diameterText}): ` +
-    `unclipped [${formatSignedHu(minHu)}, ${formatSignedHu(maxHu)}] HU sweep to ` +
-    `[−1,000, +1,000] HU.</i>`
+    `<i>Real LUNA16 validation-split protagonist axial slice (${dims}${diameterText}${coordText}): ` +
+    `unclipped ${rangeText} (out-of-field padding and dense bone) clamped to [−1,000, +1,000] HU.</i>`
   );
 }
 
@@ -155,6 +193,7 @@ function applyBeat02Notes(beat, assets) {
   }
   return {
     ...beat,
+    footnote: buildBeat02RealFootnote(assets.beat02),
     notes: beat.notes.replace(PROCEDURAL_BEAT02_NOTE, buildBeat02RealNote(assets.beat02)),
   };
 }
@@ -165,8 +204,11 @@ function applyBeat04Notes(beat, assets) {
   }
   return {
     ...beat,
+    subtitle: buildBeat04RealSubtitle(assets.beat04),
     footnote: '',
-    notes: beat.notes.replace(PROCEDURAL_BEAT04_NOTE, buildBeat04RealNote(assets.beat04)),
+    notes: beat.notes
+      .replace(PROCEDURAL_BEAT04_CLIP_NOTE, buildBeat04RealClipNote(assets.beat04))
+      .replace(PROCEDURAL_BEAT04_NOTE, buildBeat04RealNote(assets.beat04)),
   };
 }
 
@@ -224,7 +266,7 @@ function loadImageElement(src) {
 function imageToCanvasTexture(img) {
   const canvas = createCanvas(img.naturalWidth, img.naturalHeight);
   canvas.getContext('2d').drawImage(img, 0, 0);
-  return createCanvasTexture(canvas);
+  return createCalibratedTexture(canvas);
 }
 
 function resolveAtlasGeometry(atlasImg, atlasLayout) {
@@ -261,7 +303,7 @@ function sliceAtlasIntoTextures(atlasImg, atlasLayout) {
         geom.tileWidth,
         geom.tileHeight,
       );
-    textures.push(createCanvasTexture(canvas));
+    textures.push(createCalibratedTexture(canvas, { nearest: true }));
   }
   return textures;
 }

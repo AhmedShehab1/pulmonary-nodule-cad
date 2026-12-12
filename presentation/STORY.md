@@ -31,6 +31,7 @@
 
 ## Integrity Rules
 - **No hand-typed metrics**: Every number on screen or in notes must trace to a repo file, a notebook output, or a cited source.
+- **No clinical labels**: Never characterize any nodule clinically (for example, *ground-glass*, *part-solid*, *solid*, *malignant*, or *benign*) on screen or in notes unless it comes directly from a labeled source field we cite. State only what the data gives: `diameter_mm` from `annotations.csv`, HU ranges, and coordinates.
 - **Act II metric honesty**: On `candidates_V2.csv`, positive candidate prevalence is **`1,557 / 754,975` ≈ `0.21%`** (`0.2062%`, roughly **`484:1`** negatives to positives). Never headline raw accuracy — report sensitivity (recall), precision / PR-AUC, F1, or FROC on a **patient/series-level split** (`_split_by_series`: 89 validation scans / 799 training scans at `val_stride = 10`). Always state the **V2 recall ceiling** when reporting sensitivity: per the LUNA16 data page (`luna16.grand-challenge.org/Data/`), `candidates_V2.csv` detects `1,166 / 1,186` annotated nodules (~98.3%, vs `1,120 / 1,186` ≈ 94.4% for V1), so the candidate list itself caps recall near 98% for any model that only classifies candidates.
 - **Act III ground truth**: State explicitly on screen and in notes what ground-truth mask definition is used before presenting any segmentation or end-to-end scores.
 
