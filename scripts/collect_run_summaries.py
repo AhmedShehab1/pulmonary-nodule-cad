@@ -46,40 +46,42 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _copy_single_run(run_dir: Path, dest: Path) -> dict[str, Any] | None:
+    """Copy allowed JSON summaries for one run directory and return its index entry."""
+    summary_src = run_dir / "run_summary.json"
+    if not summary_src.is_file():
+        return None
+
+    summary = json.loads(summary_src.read_text(encoding="utf-8"))
+    target_dir = dest / run_dir.name
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    copied_files: list[str] = []
+    for filename in ALLOWED_SUMMARY_FILES:
+        src_file = run_dir / filename
+        if src_file.is_file():
+            shutil.copy2(src_file, target_dir / filename)
+            copied_files.append(filename)
+
+    config = summary.get("config") or {}
+    return {
+        "run_name": summary.get("run_name", run_dir.name),
+        "status": summary.get("status"),
+        "comment": config.get("comment"),
+        "seed": summary.get("seed"),
+        "files": copied_files,
+    }
+
+
 def collect_summaries(runs_root: Path, dest: Path) -> dict[str, Any]:
     """Copy allowed JSON summary files from each run dir under ``runs_root`` into ``dest``."""
     if not runs_root.is_dir():
         raise FileNotFoundError(f"Runs directory not found: {runs_root}")
 
     dest.mkdir(parents=True, exist_ok=True)
-    index_entries: list[dict[str, Any]] = []
-
-    for run_dir in sorted(p for p in runs_root.iterdir() if p.is_dir()):
-        summary_src = run_dir / "run_summary.json"
-        if not summary_src.is_file():
-            continue
-
-        summary = json.loads(summary_src.read_text(encoding="utf-8"))
-        target_dir = dest / run_dir.name
-        target_dir.mkdir(parents=True, exist_ok=True)
-
-        copied_files: list[str] = []
-        for filename in ALLOWED_SUMMARY_FILES:
-            src_file = run_dir / filename
-            if src_file.is_file():
-                shutil.copy2(src_file, target_dir / filename)
-                copied_files.append(filename)
-
-        config = summary.get("config") or {}
-        index_entries.append(
-            {
-                "run_name": summary.get("run_name", run_dir.name),
-                "status": summary.get("status"),
-                "comment": config.get("comment"),
-                "seed": summary.get("seed"),
-                "files": copied_files,
-            }
-        )
+    run_dirs = sorted(p for p in runs_root.iterdir() if p.is_dir())
+    entries = [_copy_single_run(run_dir, dest) for run_dir in run_dirs]
+    index_entries = [entry for entry in entries if entry is not None]
 
     index_payload = {
         "schema_version": 1,

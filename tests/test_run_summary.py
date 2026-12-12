@@ -81,22 +81,33 @@ def _stub_dataloaders(trainer: NoduleClassifierTrainer, monkeypatch) -> None:
     )
 
 
+def _is_forbidden_key(key: str) -> bool:
+    lowered = key.lower()
+    return "accuracy" in lowered or "correct" in lowered
+
+
+def _scan_dict_for_forbidden_keys(node: dict[str, Any], path: str) -> list[str]:
+    hits: list[str] = []
+    for key, value in node.items():
+        if key == "accuracy_trap_context":
+            continue
+        child_path = f"{path}.{key}" if path else key
+        if _is_forbidden_key(key):
+            hits.append(child_path)
+        hits.extend(_find_forbidden_accuracy_keys(value, child_path))
+    return hits
+
+
 def _find_forbidden_accuracy_keys(node: Any, path: str = "") -> list[str]:
     """Return any keys containing 'accuracy' or 'correct' outside accuracy_trap_context."""
-    hits: list[str] = []
     if isinstance(node, dict):
-        for key, value in node.items():
-            child_path = f"{path}.{key}" if path else key
-            if key == "accuracy_trap_context":
-                continue
-            lowered = key.lower()
-            if "accuracy" in lowered or "correct" in lowered:
-                hits.append(child_path)
-            hits.extend(_find_forbidden_accuracy_keys(value, child_path))
-    elif isinstance(node, list):
+        return _scan_dict_for_forbidden_keys(node, path)
+    if isinstance(node, list):
+        hits: list[str] = []
         for idx, item in enumerate(node):
             hits.extend(_find_forbidden_accuracy_keys(item, f"{path}[{idx}]"))
-    return hits
+        return hits
+    return []
 
 
 def test_train_writes_completed_run_summary_without_headline_accuracy(
