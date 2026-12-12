@@ -64,7 +64,7 @@ pulmonary-nodule-cad/
 │   ├── 01_data_exploration.ipynb
 │   ├── 02_train_classifier.ipynb
 │   ├── 03_segmentation_masks.ipynb
-│   └── 04_segmentation_dataset.ipynb
+│   └── 04_train_segmentation.ipynb
 ├── tests/
 │   ├── test_augmentation.py
 │   ├── test_balanced_sampling.py
@@ -144,4 +144,4 @@ Override individual transforms on top of `--augmented` (or enable a single trans
 1. Open [notebooks/01_data_exploration.ipynb](notebooks/01_data_exploration.ipynb) to stage LUNA16 subsets from Google Drive onto Colab's local SSD (`/content/luna16`), index candidates, and inspect orthogonal CT slices.
 2. Open [notebooks/02_train_classifier.ipynb](notebooks/02_train_classifier.ipynb) to stage configurable subsets, warm the local SSD cache, run balanced + augmented smoke tests or CLI ablation presets, verify checkpoint reload parity, and inspect TensorBoard scalars, PR curves, and probability histograms.
 3. Open [notebooks/03_segmentation_masks.ipynb](notebooks/03_segmentation_masks.ipynb) to build nodule masks for `subset0`, overlay them on CT slices, and check every annotated scan.
-4. Open [notebooks/04_segmentation_dataset.ipynb](notebooks/04_segmentation_dataset.ipynb) to build the train/validation segmentation datasets for `subset0` and look at nodule and random samples.
+4. Open [notebooks/04_train_segmentation.ipynb](notebooks/04_train_segmentation.ipynb) to build the train/validation segmentation datasets for `subset0` and look at nodule and random samples; the U-Net and its training are added here in later steps.
