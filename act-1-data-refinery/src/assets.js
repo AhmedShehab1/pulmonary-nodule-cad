@@ -134,6 +134,23 @@ function buildBeat02RealFootnote(beat02) {
   return `Shown: one validation scan · ${candText} · ${full.positives.toLocaleString('en-US')} positive`;
 }
 
+function buildBeat02MappingSentence(mapping, positivesCount) {
+  if (!mapping || !Number.isFinite(mapping.annotations_count)) {
+    return '';
+  }
+  const annCount = mapping.annotations_count.toLocaleString('en-US');
+  const unmatched = mapping.unmatched_positives_count ?? 0;
+  const isOneToOne =
+    mapping.annotations_count === positivesCount &&
+    mapping.matched_annotations_count === mapping.annotations_count &&
+    mapping.max_positives_per_annotation === 1 &&
+    unmatched === 0;
+  if (isOneToOne) {
+    return ` In <code>annotations.csv</code>, this scan has ${annCount} annotated nodules, and the ${positivesCount.toLocaleString('en-US')} positive candidates map 1-to-1 across them under Δ ≤ diameter / 4 (1 per annotation, 0 unmatched).`;
+  }
+  return ` In <code>annotations.csv</code>, this scan has ${annCount} annotated nodules (${mapping.matched_annotations_count} matched under Δ ≤ diameter / 4, ${unmatched} unmatched).`;
+}
+
 function buildBeat02RealNote(beat02) {
   const full = beat02.fullCounts;
   const exported = beat02.exportedCounts;
@@ -144,11 +161,12 @@ function buildBeat02RealNote(beat02) {
     exported.negatives < full.negatives
       ? `${exported.negatives.toLocaleString('en-US')} of ${full.negatives.toLocaleString('en-US')} class = 0 sampled (seed ${beat02.seed})`
       : `${full.negatives.toLocaleString('en-US')} class = 0`;
+  const mappingSentence = buildBeat02MappingSentence(beat02.annotationMapping, full.positives);
   return (
     `<b>Real scan cloud.</b> Renders the pre-registered protagonist validation scan’s real ` +
     `<code>candidates_V2.csv</code> points in isotropic patient-mm proportions: ` +
     `${full.total.toLocaleString('en-US')} total (${negText} in cyan, ` +
-    `${full.positives.toLocaleString('en-US')} class = 1 in amber).`
+    `${full.positives.toLocaleString('en-US')} class = 1 in amber).${mappingSentence}`
   );
 }
 
@@ -157,9 +175,8 @@ function formatHuRangeText(trueHuRange) {
   return `[${formatSignedHu(minHu)}, ${formatSignedHu(maxHu)}] HU`;
 }
 
-function buildBeat04RealSubtitle(beat04) {
-  const rangeText = formatHuRangeText(beat04.trueHuRange);
-  return `${rangeText} (out-of-field padding & dense bone) clamped to [−1,000, +1,000] HU.`;
+function buildBeat04RealSubtitle() {
+  return 'Out-of-field padding and dense bone are clamped. The lungs keep their contrast.';
 }
 
 function buildBeat04RealClipNote(beat04) {
@@ -183,7 +200,8 @@ function buildBeat04RealNote(beat04) {
     : '';
   return (
     `<i>Real LUNA16 validation-split protagonist axial slice (${dims}${diameterText}${coordText}): ` +
-    `unclipped ${rangeText} (out-of-field padding and dense bone) clamped to [−1,000, +1,000] HU.</i>`
+    `unclipped ${rangeText} (out-of-field padding and dense bone) clamped to [−1,000, +1,000] HU.</i> ` +
+    `Display calibration caps the brightest ~0.7% of values (dense bone) at about 213/255 to avoid bloom; data is unchanged.`
   );
 }
 
@@ -204,7 +222,7 @@ function applyBeat04Notes(beat, assets) {
   }
   return {
     ...beat,
-    subtitle: buildBeat04RealSubtitle(assets.beat04),
+    subtitle: buildBeat04RealSubtitle(),
     footnote: '',
     notes: beat.notes
       .replace(PROCEDURAL_BEAT04_CLIP_NOTE, buildBeat04RealClipNote(assets.beat04))
@@ -221,7 +239,8 @@ function applyBeat06Notes(beat, assets) {
     notes:
       `${beat.notes}<br><b>Real protagonist crop.</b> Glass cube renders 8 evenly spaced ` +
       `axial slices (depth indices 2, 6, 10, 14, 18, 22, 26, 30) from the protagonist ` +
-      `nodule’s real <code>(1, 32, 48, 48)</code> patch windowed to <code>[−1000, +1000]</code> HU.`,
+      `nodule’s real <code>(1, 32, 48, 48)</code> patch windowed to <code>[−1000, +1000]</code> HU. ` +
+      `The 8 real slices are composited as a maximum intensity projection (MIP), so overlapping slices show their brightest value.`,
   };
 }
 
@@ -372,13 +391,20 @@ async function resolveAssetSources() {
 }
 
 async function loadBeat02(sources) {
-  if (sources.candidatesData) {
-    return normalizeCandidateCloud(sources.candidatesData);
-  }
-  if (!sources.candidatesUrl) {
+  const payload = sources.candidatesData
+    ? sources.candidatesData
+    : sources.candidatesUrl
+      ? await fetchJsonWithTimeout(sources.candidatesUrl)
+      : null;
+  const cloud = normalizeCandidateCloud(payload);
+  if (!cloud) {
     return null;
   }
-  return normalizeCandidateCloud(await fetchJsonWithTimeout(sources.candidatesUrl));
+  const protag = sources.manifest.protagonist || {};
+  return {
+    ...cloud,
+    annotationMapping: protag.scan_annotation_mapping || null,
+  };
 }
 
 async function loadBeat04(sources) {
