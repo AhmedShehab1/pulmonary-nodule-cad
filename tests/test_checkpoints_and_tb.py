@@ -6,6 +6,7 @@ import logging
 import math
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,12 @@ import pulmonary_cad.data.datasets as datasets_mod
 import pulmonary_cad.data.prepcache as prepcache_mod
 from pulmonary_cad.data.datasets import CandidateInfoTuple, LunaDataset
 from pulmonary_cad.data.prepcache import warm_candidate_cache
-from pulmonary_cad.training import EpochMetrics, NoduleClassifierTrainer, TrainingConfig
+from pulmonary_cad.training import (
+    EpochMetrics,
+    EpochPredictions,
+    NoduleClassifierTrainer,
+    TrainingConfig,
+)
 from pulmonary_cad.utils.logging import PACKAGE_LOGGER_NAME
 
 
@@ -165,6 +171,65 @@ def test_tensorboard_skips_nan_metrics_and_uses_sample_step(tmp_path):
         assert events[0].step == 42
 
 
+def _load_tb_events(trainer: NoduleClassifierTrainer, split: str) -> EventAccumulator:
+    """Reload TensorBoard events recorded under ``run_dir/tb/<split>``."""
+    acc = EventAccumulator(str(trainer.run_dir / "tb" / split))
+    acc.Reload()
+    return acc
+
+
+def test_tensorboard_logs_pr_curve_and_split_histograms(tmp_path):
+    """log_metrics writes pr/curve and split probability histograms at sample step."""
+    trainer = _make_trainer(tmp_path)
+    trainer.total_training_samples = 32
+    preds = EpochPredictions(
+        labels=torch.tensor([0, 1, 0, 1]),
+        pos_probs=torch.tensor([0.2, 0.8, 0.4, 0.6]),
+    )
+
+    trainer.log_metrics(1, "val", _make_metrics(), predictions=preds)
+    trainer.close_writers()
+
+    acc = _load_tb_events(trainer, "val")
+    assert {"prob/pos", "prob/neg"} <= set(acc.Tags()["histograms"])
+    assert "pr/curve" in acc.Tags()["tensors"]
+    assert acc.Histograms("prob/pos")[0].step == 32
+    assert acc.Histograms("prob/neg")[0].step == 32
+    assert acc.Tensors("pr/curve")[0].step == 32
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected_present", "expected_absent"),
+    [
+        ([0, 0, 0], "prob/neg", "prob/pos"),
+        ([1, 1, 1], "prob/pos", "prob/neg"),
+    ],
+)
+def test_tensorboard_skips_empty_class_distributions_without_warnings(
+    tmp_path,
+    labels: list[int],
+    expected_present: str,
+    expected_absent: str,
+):
+    """Single-class predictions omit pr/curve and the empty class histogram cleanly."""
+    trainer = _make_trainer(tmp_path)
+    trainer.total_training_samples = 16
+    preds = EpochPredictions(
+        labels=torch.tensor(labels),
+        pos_probs=torch.tensor([0.2, 0.5, 0.8]),
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        trainer.log_metrics(1, "val", _make_metrics(), predictions=preds)
+    trainer.close_writers()
+
+    acc = _load_tb_events(trainer, "val")
+    assert expected_present in acc.Tags()["histograms"]
+    assert expected_absent not in acc.Tags()["histograms"]
+    assert "pr/curve" not in acc.Tags()["tensors"]
+
+
 def test_checkpoint_roundtrip_weights_only_and_atomic(tmp_path):
     """Checkpoints save atomically, reload with weights_only=True, and restore state."""
     trainer_a = _make_trainer(tmp_path / "run_a", seed=7)
@@ -213,7 +278,9 @@ def test_checkpoint_roundtrip_weights_only_and_atomic(tmp_path):
 
 def test_train_selects_best_vs_last_checkpoints(tmp_path, monkeypatch):
     """train() keeps best.pt at lowest finite validation loss and updates last.pt."""
-    trainer = _make_trainer(tmp_path / "best_vs_last", epochs=3)
+    trainer = _make_trainer(
+        tmp_path / "best_vs_last", epochs=3, checkpoint_metric="loss"
+    )
     val_losses = iter([0.30, 0.75, math.nan])
 
     _stub_dataloaders(trainer, monkeypatch)
@@ -246,6 +313,32 @@ def test_train_selects_best_vs_last_checkpoints(tmp_path, monkeypatch):
     assert best_ckpt["epoch"] == 1
     assert best_ckpt["val_metrics"]["loss/all"] == pytest.approx(0.30)
     assert last_ckpt["epoch"] == 3
+
+
+def test_train_selects_best_checkpoint_by_f1_by_default(tmp_path, monkeypatch):
+    """Default checkpoint_metric='f1' keeps the highest finite F1, ignoring NaN epochs."""
+    trainer = _make_trainer(tmp_path / "best_f1", epochs=4)
+    assert trainer.config.checkpoint_metric == "f1"
+    val_f1s = iter([0.20, 0.55, math.nan, 0.40])
+
+    _stub_dataloaders(trainer, monkeypatch)
+    monkeypatch.setattr(trainer, "train_epoch", lambda _e, _dl: _make_metrics())
+    monkeypatch.setattr(
+        trainer,
+        "validate_epoch",
+        lambda _e, _dl: _make_metrics(loss_all=0.1, f1=next(val_f1s)),
+    )
+
+    trainer.train()
+
+    best_ckpt = torch.load(
+        trainer.run_dir / "checkpoints" / "best.pt",
+        map_location="cpu",
+        weights_only=True,
+    )
+    assert best_ckpt["epoch"] == 2
+    assert best_ckpt["val_metrics"]["pr/f1"] == pytest.approx(0.55)
+    assert trainer.best_val_score == pytest.approx(0.55)
 
 
 def test_train_closes_writers_on_error_and_respects_save_flag(tmp_path, monkeypatch):
@@ -331,6 +424,40 @@ def test_luna_dataset_sortby_modes_and_split_invariance(monkeypatch):
 
     with pytest.raises(ValueError, match="Unknown sortby_str"):
         LunaDataset(sortby_str="invalid_mode")
+
+
+def _multi_series_candidates() -> list[CandidateInfoTuple]:
+    """Return label/size-sorted candidates spanning five series, several per series."""
+    candidates = [
+        CandidateInfoTuple(is_nodule, diameter, f"uid_{s}", (float(s), float(i), 0.0))
+        for s in range(5)
+        for i, (is_nodule, diameter) in enumerate(
+            [(True, 6.0 + s), (False, 0.0), (False, 0.0), (False, 0.0)]
+        )
+    ]
+    candidates.sort(reverse=True)
+    return candidates
+
+
+def test_luna_dataset_split_is_patient_level(monkeypatch):
+    """Every series lands wholly in train or validation, chosen by stride over sorted UIDs."""
+    monkeypatch.setattr(datasets_mod, "getCandidateInfoList", _multi_series_candidates)
+
+    trn_ds = LunaDataset(val_stride=2, isValSet_bool=False)
+    val_ds = LunaDataset(val_stride=2, isValSet_bool=True)
+
+    trn_series = {c.series_uid for c in trn_ds.candidateInfo_list}
+    val_series = {c.series_uid for c in val_ds.candidateInfo_list}
+    assert val_series == {"uid_0", "uid_2", "uid_4"}
+    assert trn_series == {"uid_1", "uid_3"}
+    assert trn_series.isdisjoint(val_series)
+    assert len(trn_ds) + len(val_ds) == len(_multi_series_candidates())
+    assert len(val_ds) == 12
+    assert sum(c.isNodule_bool for c in val_ds.candidateInfo_list) == 3
+
+    assert val_ds.candidateInfo_list == [
+        c for c in _multi_series_candidates() if c.series_uid in val_series
+    ]
 
 
 def test_prepcache_cli_and_module_entrypoint(monkeypatch):

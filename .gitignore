@@ -23,10 +23,17 @@ build/
 /cache/
 *.mhd
 *.raw
+*.zraw
+subset*.zip
+.story_assets_tmp/
 
 # Checkpoints and logs
 /checkpoints/
 /runs/
+
+# Node dev build tooling & offline presentation bundles
+node_modules/
+act-1-data-refinery/dist/
 
 # OS and environment files
 .DS_Store

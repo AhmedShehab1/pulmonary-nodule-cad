@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import warnings
 
 import pytest
 import torch
 
-from pulmonary_cad.training import EpochMetrics, compute_classification_metrics
+from pulmonary_cad.training import (
+    EpochMetrics,
+    EpochPredictions,
+    compute_classification_metrics,
+)
 from pulmonary_cad.training.metrics import format_metrics_lines
 
 
@@ -53,6 +58,10 @@ def test_compute_classification_metrics_known_values_and_types():
         "correct/all",
         "correct/neg",
         "correct/pos",
+        "pr/precision",
+        "pr/recall",
+        "pr/f1",
+        "roc/auc",
     }
     assert scalars["loss/all"] == pytest.approx(0.55)
     assert scalars["loss/neg"] == pytest.approx(0.4)
@@ -60,6 +69,14 @@ def test_compute_classification_metrics_known_values_and_types():
     assert scalars["correct/all"] == pytest.approx(50.0)
     assert scalars["correct/neg"] == pytest.approx(50.0)
     assert scalars["correct/pos"] == pytest.approx(50.0)
+
+    for attr in ("precision", "recall", "f1", "auc"):
+        assert type(getattr(metrics, attr)) is float
+    assert metrics.precision == pytest.approx(0.5)
+    assert metrics.recall == pytest.approx(0.5)
+    assert metrics.f1 == pytest.approx(0.5)
+    assert metrics.auc == pytest.approx(0.75)
+    assert scalars["roc/auc"] == pytest.approx(0.75)
 
 
 def test_compute_classification_metrics_distinct_class_accuracies():
@@ -135,20 +152,24 @@ def test_zero_class_count_returns_nan_without_warnings(
     assert math.isnan(getattr(metrics, f"loss_{absent_prefix}"))
     assert math.isnan(getattr(metrics, f"correct_{absent_prefix}"))
 
+    assert math.isnan(metrics.auc)
+
     all_scalars = metrics.to_scalar_dict()
-    assert len(all_scalars) == 6
+    assert len(all_scalars) == 10
     assert math.isnan(all_scalars[f"loss/{absent_prefix}"])
     assert math.isnan(all_scalars[f"correct/{absent_prefix}"])
 
     finite_scalars = metrics.to_scalar_dict(omit_nan=True)
     assert f"loss/{absent_prefix}" not in finite_scalars
     assert f"correct/{absent_prefix}" not in finite_scalars
-    assert set(finite_scalars.keys()) == {
+    assert "roc/auc" not in finite_scalars
+    assert {
         "loss/all",
         f"loss/{present_prefix}",
         "correct/all",
         f"correct/{present_prefix}",
-    }
+    } <= set(finite_scalars.keys())
+    assert all(math.isfinite(v) for v in finite_scalars.values())
 
 
 @pytest.mark.parametrize(
@@ -181,7 +202,7 @@ def test_format_metrics_lines_standard_and_missing_class():
         torch.tensor([0.1, 0.8, 0.2]),
     )
     lines = format_metrics_lines(epoch=2, split="trn", metrics=metrics)
-    assert len(lines) == 3
+    assert len(lines) == 4
     assert lines[0].startswith("E2 trn      ")
     assert "50.0% correct" not in lines[0]
     assert "66.7% correct" in lines[0]
@@ -189,6 +210,9 @@ def test_format_metrics_lines_standard_and_missing_class():
     assert "(1 of 2)" in lines[1]
     assert "trn_pos" in lines[2]
     assert "(1 of 1)" in lines[2]
+    assert "trn_pr" in lines[3]
+    for name in ("precision", "recall", "f1", "auc"):
+        assert name in lines[3]
 
     all_neg = compute_classification_metrics(
         torch.tensor([0, 0]),
@@ -199,3 +223,88 @@ def test_format_metrics_lines_standard_and_missing_class():
     assert "val_pos" in neg_only_lines[2]
     assert "N/A" in neg_only_lines[2]
     assert "(0 of 0)" in neg_only_lines[2]
+    assert "N/A auc" in neg_only_lines[3]
+
+
+@pytest.mark.parametrize(
+    ("labels", "pos_probs", "expected_auc"),
+    [
+        (torch.tensor([0, 0, 1, 1]), torch.tensor([0.1, 0.2, 0.8, 0.9]), 1.0),
+        (torch.tensor([0, 0, 1, 1]), torch.tensor([0.8, 0.9, 0.1, 0.2]), 0.0),
+        (torch.tensor([0, 1]), torch.tensor([0.5, 0.5]), 0.5),
+        (torch.tensor([0, 0, 1, 1]), torch.tensor([0.3, 0.6, 0.6, 0.9]), 0.875),
+    ],
+)
+def test_roc_auc_ranking_and_ties(
+    labels: torch.Tensor,
+    pos_probs: torch.Tensor,
+    expected_auc: float,
+):
+    """ROC-AUC matches the pairwise ranking definition, counting ties as one half."""
+    losses = torch.zeros(labels.numel())
+    metrics = compute_classification_metrics(labels, pos_probs, losses)
+    assert metrics.auc == pytest.approx(expected_auc)
+
+
+def test_precision_recall_f1_zero_prediction_and_imbalance():
+    """No predicted positives yields NaN precision but finite zero recall and F1."""
+    labels = torch.tensor([0, 0, 0, 0, 0, 0, 0, 1, 1])
+    losses = torch.zeros(labels.numel())
+
+    all_negative = compute_classification_metrics(
+        labels, torch.full((9,), 0.1), losses
+    )
+    assert math.isnan(all_negative.precision)
+    assert all_negative.recall == pytest.approx(0.0)
+    assert all_negative.f1 == pytest.approx(0.0)
+    assert all_negative.correct_all == pytest.approx(7 / 9 * 100.0)
+
+    one_hit_two_false = compute_classification_metrics(
+        labels,
+        torch.tensor([0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.9, 0.9, 0.2]),
+        losses,
+    )
+    assert one_hit_two_false.precision == pytest.approx(1 / 3)
+    assert one_hit_two_false.recall == pytest.approx(1 / 2)
+    assert one_hit_two_false.f1 == pytest.approx(2 * 1 / (2 * 1 + 2 + 1))
+
+
+def test_epoch_predictions_normalizes_and_is_frozen():
+    """EpochPredictions detaches to CPU int64/float32 tensors and rejects mutation."""
+    labels = torch.tensor([0.0, 1.0, 1.0], dtype=torch.float32)
+    pos_probs = torch.tensor([0.1, 0.7, 0.9], dtype=torch.float64, requires_grad=True)
+
+    preds = EpochPredictions(labels=labels, pos_probs=pos_probs)
+
+    assert preds.labels.dtype == torch.int64
+    assert preds.labels.device.type == "cpu"
+    assert not preds.labels.requires_grad
+    assert torch.equal(preds.labels, torch.tensor([0, 1, 1], dtype=torch.int64))
+
+    assert preds.pos_probs.dtype == torch.float32
+    assert preds.pos_probs.device.type == "cpu"
+    assert not preds.pos_probs.requires_grad
+    assert torch.allclose(
+        preds.pos_probs, torch.tensor([0.1, 0.7, 0.9], dtype=torch.float32)
+    )
+
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        preds.labels = torch.tensor([0, 1, 1], dtype=torch.int64)  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("labels", "pos_probs"),
+    [
+        (torch.zeros(2, 1), torch.zeros(2)),
+        (torch.zeros(2), torch.zeros(2, 1)),
+        (torch.tensor([]), torch.tensor([])),
+        (torch.tensor([0, 1]), torch.tensor([0.2, 0.5, 0.8])),
+    ],
+)
+def test_epoch_predictions_invalid_inputs_raise_value_error(
+    labels: torch.Tensor,
+    pos_probs: torch.Tensor,
+):
+    """Non-1D, empty, or mismatched-length prediction tensors raise ValueError."""
+    with pytest.raises(ValueError):
+        EpochPredictions(labels=labels, pos_probs=pos_probs)

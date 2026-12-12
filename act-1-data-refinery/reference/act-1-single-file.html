@@ -1,0 +1,491 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Act I — The Data Refinery</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono&family=Newsreader:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#04050a;--fg:#f2efe8;--dim:#8d93a3;--cy:#4fd8ff;--am:#ffb02e}
+*{margin:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif}
+body.idle{cursor:none}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block}
+#txt{position:fixed;left:0;right:0;bottom:0;padding:12vh 6vw calc(9vh + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,rgba(4,5,10,.92) 0%,rgba(4,5,10,.62) 55%,rgba(4,5,10,0) 100%);pointer-events:none;transition:opacity .35s}
+#h,#s,#m{max-width:min(820px,88vw)}
+#h{font:italic 400 clamp(30px,5vw,74px)/1.05 Newsreader,Georgia,serif;letter-spacing:-.01em}
+#s{margin-top:14px;color:var(--dim);font-size:clamp(13px,1.3vw,18px)}
+#m{margin-top:14px;font:clamp(11px,1.1vw,15px) JetBrains Mono,monospace;color:var(--cy)}
+#f{position:fixed;left:0;right:0;bottom:calc(2.5vh + env(safe-area-inset-bottom,0px));text-align:center;font:11px JetBrains Mono,monospace;color:var(--dim);opacity:.8;pointer-events:none}
+#notes{position:fixed;left:0;right:0;bottom:0;max-height:42vh;overflow:auto;padding:22px 6vw calc(22px + env(safe-area-inset-bottom,0px));background:rgba(6,8,14,.86);backdrop-filter:blur(14px);font-size:14px;line-height:1.55;color:#d9dce4;transform:translateY(101%);transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+#notes.on{transform:none}
+#ct{font:12px JetBrains Mono,monospace;color:var(--am);margin-bottom:10px}
+#nt{column-width:380px;column-gap:40px}
+#nt b{color:#fff;font-weight:500}#nt code{font:12px JetBrains Mono,monospace;color:var(--cy)}
+#grid{position:fixed;inset:0;display:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:rgba(2,3,6,.96);padding:8vh 6vw;align-content:center;overflow:auto}
+#grid.on{display:grid}
+#grid button{background:none;border:0;color:var(--fg);text-align:left;padding:28px 18px;font:italic 22px Newsreader,Georgia,serif;cursor:pointer;border-top:1px solid #222a3a}
+#grid button i{display:block;font:12px JetBrains Mono,monospace;color:var(--am);margin-bottom:8px;font-style:normal}
+#grid button:hover{color:var(--cy)}
+#help{position:fixed;inset:0;display:none;place-items:center;background:rgba(2,3,6,.88);font:14px/2.2 JetBrains Mono,monospace;color:var(--dim)}
+#help.on{display:grid}#help b{color:var(--cy);font-weight:400;display:inline-block;width:110px}
+#toast{position:fixed;top:calc(4vh + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);font:12px JetBrains Mono,monospace;color:var(--dim);transition:opacity 1.2s;white-space:nowrap}
+</style>
+</head><body>
+<canvas id="stage"></canvas>
+<div id="txt"><div id="h"></div><div id="s"></div><div id="m"></div></div>
+<div id="f"></div><div id="toast">Click or press → to advance · N notes · G overview · ? help</div>
+<div id="notes"><div id="ct"></div><div id="nt"></div></div>
+<div id="grid"></div>
+<div id="help"><div><b>→ / Space / click</b> next beat<br><b>←</b> previous beat<br><b>N</b> speaker notes<br><b>G</b> overview grid<br><b>?</b> this help<br><b>Esc</b> close overlays</div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const byId = (id) => document.getElementById(id);
+const CYAN = 0x4fd8ff, AMBER = 0xffb02e, GREY = 0x8d93a3, FOG_COLOR = 0x04050a;
+const lerp = (from, to, t) => from + (to - from) * t;
+
+/* ───────── renderer, post-processing, atmosphere ───────── */
+const renderer = new THREE.WebGLRenderer({ canvas: byId('stage'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.setClearColor(FOG_COLOR);
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(FOG_COLOR, 0.045);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.4, 0.65);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+scene.add(new THREE.AmbientLight(0x1a2438, 1.4));
+const rimLight = new THREE.DirectionalLight(CYAN, 2.4);
+rimLight.position.set(-4, 3, -5);
+const fillLight = new THREE.DirectionalLight(0xbfd8ff, 0.7);
+fillLight.position.set(3, 2, 6);
+const noduleKeyLight = new THREE.PointLight(AMBER, 0, 9, 2);
+scene.add(rimLight, fillLight, noduleKeyLight);
+
+function createShellPoints(count, minRadius, maxRadius, size, color, opacity, receivesFog) {
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const direction = new THREE.Vector3().randomDirection();
+    direction.multiplyScalar(lerp(minRadius, maxRadius, Math.random())).toArray(positions, i * 3);
+  }
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.PointsMaterial({ size, color, transparent: true, opacity, fog: receivesFog, depthWrite: false, blending: THREE.AdditiveBlending });
+  const points = new THREE.Points(geometry, material);
+  scene.add(points);
+  return points;
+}
+const starfield = createShellPoints(1800, 40, 90, 0.18, 0x9fb4ff, 0.55, false);
+const ambientDust = createShellPoints(700, 2, 14, 0.035, 0x7fdcff, 0.4, true);
+
+/* ───────── material + canvas helpers ───────── */
+function makeMaterial(MaterialClass, parameters, baseOpacity = 1) {
+  const material = new MaterialClass({ transparent: true, opacity: 0, depthWrite: false, ...parameters });
+  material.userData.baseOpacity = baseOpacity;
+  return material;
+}
+const additive = { blending: THREE.AdditiveBlending };
+function setGroupOpacity(object, value) {
+  object.visible = value > 0.005;
+  object.traverse((child) => { if (child.material) child.material.opacity = value * child.material.userData.baseOpacity; });
+}
+const createGroup = () => { const group = new THREE.Group(); scene.add(group); return group; };
+const createCanvas = (width, height = width) => Object.assign(document.createElement('canvas'), { width, height });
+function canvasTexture(canvas) {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+const createEdges = (w, h, d, color, baseOpacity) =>
+  new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), makeMaterial(THREE.LineBasicMaterial, { color, ...additive }, baseOpacity));
+const createGlassBox = (w, h, d, color, baseOpacity, extra = {}) =>
+  new THREE.Mesh(new THREE.BoxGeometry(w, h, d), makeMaterial(THREE.MeshPhysicalMaterial,
+    { color, roughness: 0.35, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.2, emissive: color, emissiveIntensity: 0.25, ...extra }, baseOpacity));
+function createLabel(text, color, width, receivesFog = true) {
+  const canvas = createCanvas(640, 96), context = canvas.getContext('2d');
+  context.font = '500 30px JetBrains Mono, monospace'; context.fillStyle = color; context.textAlign = 'center';
+  context.fillText(text, 320, 58);
+  const sprite = new THREE.Sprite(makeMaterial(THREE.SpriteMaterial, { map: canvasTexture(canvas), fog: receivesFog, ...additive }));
+  sprite.scale.set(width, width * 96 / 640, 1);
+  return sprite;
+}
+const glowTexture = (() => {
+  const canvas = createCanvas(64), context = canvas.getContext('2d');
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, '#fff'); gradient.addColorStop(0.4, 'rgba(255,255,255,.5)'); gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient; context.fillRect(0, 0, 64, 64);
+  return canvasTexture(canvas);
+})();
+
+/* ───────── procedural 512×512 axial chest CT ───────── */
+const CT_SIZE = 512;
+const NODULE_PIXEL = { x: 150, y: 226 };
+const LUNGS = [{ x: 168, rotation: -0.08, hilumX: 214, hilumAngle: Math.PI }, { x: 344, rotation: 0.08, hilumX: 298, hilumAngle: 0 }];
+const lungPath = new Path2D();
+LUNGS.forEach((lung) => { const part = new Path2D(); part.ellipse(lung.x, 250, 72, 112, lung.rotation, 0, Math.PI * 2); lungPath.addPath(part); });
+
+function fillEllipse(context, x, y, radiusX, radiusY, fill, rotation = 0) {
+  context.fillStyle = fill; context.beginPath(); context.ellipse(x, y, radiusX, radiusY, rotation, 0, Math.PI * 2); context.fill();
+}
+function paintVesselBranch(context, x, y, angle, length, width, depth) {
+  if (depth === 0) return;
+  const endX = x + Math.cos(angle) * length, endY = y + Math.sin(angle) * length;
+  context.lineWidth = width; context.beginPath(); context.moveTo(x, y); context.lineTo(endX, endY); context.stroke();
+  for (const turn of [-0.5, 0.45]) paintVesselBranch(context, endX, endY, angle + turn + (Math.random() - 0.5) * 0.3, length * 0.72, width * 0.7, depth - 1);
+}
+function paintLungVessels(context) {
+  context.save(); context.clip(lungPath);
+  context.strokeStyle = 'rgba(125,131,143,.8)'; context.lineCap = 'round';
+  LUNGS.forEach((lung) => { for (let i = 0; i < 5; i++) paintVesselBranch(context, lung.hilumX, 262, lung.hilumAngle + (i - 2) * 0.45, 58, 5, 5); });
+  for (let i = 0; i < 320; i++) {
+    const x = Math.random() * CT_SIZE, y = 130 + Math.random() * 240;
+    if (!context.isPointInPath(lungPath, x, y)) continue;
+    context.fillStyle = `rgba(150,156,168,${0.3 + Math.random() * 0.4})`;
+    context.beginPath(); context.arc(x, y, 0.7 + Math.random() * 1.6, 0, Math.PI * 2); context.fill();
+  }
+  context.restore();
+}
+function paintBoneStructures(context, boneColor, marrowColor) {
+  for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 9) {
+    if (Math.abs(Math.sin(angle)) > 0.93) continue;
+    const x = 256 + Math.cos(angle) * 188, y = 262 + Math.sin(angle) * 138;
+    fillEllipse(context, x, y, 12, 6.5, boneColor, angle); fillEllipse(context, x, y, 6, 2.8, marrowColor, angle);
+  }
+  context.fillStyle = boneColor; context.fillRect(234, 116, 44, 12);                 // sternum
+  fillEllipse(context, 256, 362, 30, 24, boneColor); fillEllipse(context, 256, 362, 17, 13, marrowColor); // vertebral body
+  fillEllipse(context, 256, 392, 12, 11, '#14171c');                                  // spinal canal
+  fillEllipse(context, 256, 424, 8, 22, boneColor);                                   // spinous process
+  fillEllipse(context, 214, 384, 20, 6, boneColor, -0.3); fillEllipse(context, 298, 384, 20, 6, boneColor, 0.3);
+}
+function paintNodule(context, showAnnotationRing) {
+  const { x, y } = NODULE_PIXEL;                                                       // ≈ 7 mm, spiculated
+  context.fillStyle = '#dfe3ea'; context.beginPath(); context.arc(x, y, 5.5, 0, Math.PI * 2); context.fill();
+  context.strokeStyle = 'rgba(220,225,235,.85)'; context.lineWidth = 1.4;
+  for (let i = 0; i < 11; i++) {
+    const angle = (i / 11) * Math.PI * 2 + Math.random() * 0.3, reach = 10 + Math.random() * 7;
+    context.beginPath(); context.moveTo(x + Math.cos(angle) * 4, y + Math.sin(angle) * 4);
+    context.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach); context.stroke();
+  }
+  if (showAnnotationRing) { context.strokeStyle = 'rgba(255,176,46,.9)'; context.lineWidth = 2; context.beginPath(); context.arc(x, y, 17, 0, Math.PI * 2); context.stroke(); }
+}
+function paintRawArtifacts(context) {
+  fillEllipse(context, 338, 196, 6, 6, '#fff');                                         // metal clip
+  context.globalCompositeOperation = 'lighter';
+  for (const [x, y, strength] of [[256, 362, 1], [338, 196, 1.3], [68, 262, 0.7], [444, 262, 0.7], [256, 122, 0.8]]) {
+    const halo = context.createRadialGradient(x, y, 0, x, y, 110);
+    halo.addColorStop(0, `rgba(255,255,255,${0.55 * strength})`); halo.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = halo; context.fillRect(x - 110, y - 110, 220, 220);
+    for (let i = 0; i < 26; i++) {
+      const angle = Math.random() * Math.PI * 2, length = 140 + Math.random() * 170;
+      const streak = context.createLinearGradient(x, y, x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+      streak.addColorStop(0, `rgba(255,255,255,${0.8 * strength})`); streak.addColorStop(1, 'rgba(255,255,255,0)');
+      context.strokeStyle = streak; context.lineWidth = 0.8 + Math.random() * 1.4;
+      context.beginPath(); context.moveTo(x, y); context.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length); context.stroke();
+    }
+  }
+  context.globalCompositeOperation = 'source-over';
+  context.fillStyle = '#a9b9f2'; context.beginPath(); context.rect(0, 0, CT_SIZE, CT_SIZE); context.arc(256, 256, 246, 0, Math.PI * 2, true); context.fill('evenodd'); // < −1000 HU corners
+  context.strokeStyle = 'rgba(210,225,255,.5)'; context.lineWidth = 2;
+  for (const [cornerX, cornerY] of [[0, 0], [CT_SIZE, 0], [0, CT_SIZE], [CT_SIZE, CT_SIZE]])
+    for (let radius = 30; radius < 130; radius += 14) { context.beginPath(); context.arc(cornerX, cornerY, radius, 0, Math.PI * 2); context.stroke(); }
+}
+function applyScannerGrain(context, strength) {
+  const image = context.getImageData(0, 0, CT_SIZE, CT_SIZE), data = image.data;
+  for (let i = 0; i < data.length; i += 4) { const grain = (Math.random() + Math.random() - 1) * strength; data[i] += grain; data[i + 1] += grain; data[i + 2] += grain; }
+  context.putImageData(image, 0, 0);
+}
+function createChestCanvas({ isRaw, withNodule }) {
+  const canvas = createCanvas(CT_SIZE), context = canvas.getContext('2d');
+  const boneColor = isRaw ? '#ffffff' : '#b4b9c4', marrowColor = isRaw ? '#d8dce6' : '#868b95';
+  context.fillStyle = '#000'; context.fillRect(0, 0, CT_SIZE, CT_SIZE);
+  fillEllipse(context, 256, 262, 206, 156, '#3b3f47');                                 // subcutaneous fat
+  fillEllipse(context, 256, 262, 194, 144, '#686d77');                                 // chest wall / soft tissue
+  LUNGS.forEach((lung) => {
+    const parenchyma = context.createRadialGradient(lung.x, 250, 10, lung.x, 250, 115);
+    parenchyma.addColorStop(0, '#15181e'); parenchyma.addColorStop(1, '#050608');
+    fillEllipse(context, lung.x, 250, 72, 112, parenchyma, lung.rotation);
+  });
+  fillEllipse(context, 262, 276, 60, 58, '#868b95'); fillEllipse(context, 236, 236, 17, 17, '#9aa0aa'); // heart + aorta
+  paintLungVessels(context);
+  paintBoneStructures(context, boneColor, marrowColor);
+  if (withNodule) paintNodule(context, !isRaw);
+  if (isRaw) paintRawArtifacts(context);
+  if ('filter' in context) {                                                           // gentle partial-volume softening
+    const copy = createCanvas(CT_SIZE); copy.getContext('2d').drawImage(canvas, 0, 0);
+    context.clearRect(0, 0, CT_SIZE, CT_SIZE); context.filter = 'blur(0.8px)'; context.drawImage(copy, 0, 0); context.filter = 'none';
+  }
+  applyScannerGrain(context, isRaw ? 22 : 16);
+  if (!isRaw) {                                                                        // feathered circular gantry FOV
+    const feather = context.createRadialGradient(256, 256, 0, 256, 256, 256);
+    feather.addColorStop(0, 'rgba(0,0,0,1)'); feather.addColorStop(0.82, 'rgba(0,0,0,1)'); feather.addColorStop(1, 'rgba(0,0,0,0)');
+    context.globalCompositeOperation = 'destination-in'; context.fillStyle = feather; context.fillRect(0, 0, CT_SIZE, CT_SIZE);
+    context.globalCompositeOperation = 'source-over';
+  }
+  return canvas;
+}
+const clampedCanvas = createChestCanvas({ isRaw: false, withNodule: true });
+const rawTexture = canvasTexture(createChestCanvas({ isRaw: true, withNodule: true }));
+const clampedTexture = canvasTexture(clampedCanvas);
+const stackTexture = canvasTexture(createChestCanvas({ isRaw: false, withNodule: false }));
+const cropTexture = (() => {
+  const canvas = createCanvas(96);
+  canvas.getContext('2d').drawImage(clampedCanvas, NODULE_PIXEL.x - 48, NODULE_PIXEL.y - 48, 96, 96, 0, 0, 96, 96);
+  return canvasTexture(canvas);
+})();
+
+/* ───────── scene objects ───────── */
+const SLICE_COUNT = 14;
+const ctStack = createGroup(), stackSlices = [];
+for (let i = 0; i < SLICE_COUNT; i++) {
+  const slice = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), makeMaterial(THREE.MeshBasicMaterial, { map: stackTexture, ...additive }, 0.34));
+  ctStack.add(slice); stackSlices.push(slice);
+}
+const noduleLocalPosition = new THREE.Vector3((NODULE_PIXEL.x / CT_SIZE - 0.5) * 4, (0.5 - NODULE_PIXEL.y / CT_SIZE) * 4, 0);
+const noduleGroup = createGroup();
+const noduleSphere = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 24), makeMaterial(THREE.MeshStandardMaterial, { color: AMBER, emissive: AMBER, emissiveIntensity: 2.4, roughness: 0.4 }));
+noduleSphere.position.copy(noduleLocalPosition); noduleGroup.add(noduleSphere);
+const noduleWorldPosition = new THREE.Vector3();
+
+const haystack = createGroup();
+const CANDIDATE_POINT_COUNT = 3000;
+const candidatePositions = new Float32Array(CANDIDATE_POINT_COUNT * 3);
+for (let i = 0; i < CANDIDATE_POINT_COUNT; i++) new THREE.Vector3().randomDirection().multiplyScalar(3.4 * Math.cbrt(Math.random())).toArray(candidatePositions, i * 3);
+const candidateCloud = new THREE.Points(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(candidatePositions, 3)),
+  makeMaterial(THREE.PointsMaterial, { color: CYAN, size: 0.07, map: glowTexture, ...additive }, 0.6));
+const noduleNeedles = new THREE.Points(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.83, 0.24, 0, 2, 1.2, -1.5, -2.4, -1.4, 1, 1.2, -1.8, 2, -1.5, 2, -1, 2.6, -0.4, 1.4, 0.4, 2.3, 1.8]), 3)),
+  makeMaterial(THREE.PointsMaterial, { color: AMBER, size: 0.45, map: glowTexture, ...additive }));
+haystack.add(candidateCloud, noduleNeedles);
+
+const csvGroup = createGroup();
+const createCsvTexture = (title, rows) => {
+  const canvas = createCanvas(512, 320), context = canvas.getContext('2d');
+  context.fillStyle = 'rgba(79,216,255,.08)'; context.fillRect(0, 0, 512, 320);
+  context.strokeStyle = 'rgba(79,216,255,.7)'; context.lineWidth = 3; context.strokeRect(2, 2, 508, 316);
+  context.fillStyle = '#4fd8ff'; context.font = 'bold 30px JetBrains Mono, monospace'; context.fillText(title, 24, 52);
+  context.fillStyle = '#d9dce4'; context.font = '20px JetBrains Mono, monospace'; rows.forEach((row, i) => context.fillText(row, 24, 110 + i * 44));
+  return canvasTexture(canvas);
+};
+const createCsvPlane = (title, rows) => new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.125), makeMaterial(THREE.MeshBasicMaterial, { map: createCsvTexture(title, rows) }));
+const candidatesPlane = createCsvPlane('candidates.csv', ['seriesuid', 'coordX  coordY  coordZ', 'class (1 nodule, 0 not)', '~551,065 rows']);
+const annotationsPlane = createCsvPlane('annotations.csv', ['seriesuid', 'coordX  coordY  coordZ', 'diameter_mm', '~1,186 rows']);
+const laserGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(36), 3));
+const matchLasers = new THREE.LineSegments(laserGeometry, makeMaterial(THREE.LineBasicMaterial, { color: AMBER, ...additive }));
+const matchBox = createEdges(1.3, 2.1, 0.6, AMBER, 0.9);
+const tupleLabel = createLabel('CandidateInfoTuple · sorted largest → 0.0 mm', '#ffb02e', 4.6); tupleLabel.position.y = -1.7;
+csvGroup.add(candidatesPlane, annotationsPlane, matchLasers, matchBox, tupleLabel);
+
+const huSliceUniforms = { rawMap: { value: rawTexture }, clampedMap: { value: clampedTexture }, sweep: { value: 0 }, opacity: { value: 0 } };
+const huSliceMaterial = new THREE.ShaderMaterial({
+  uniforms: huSliceUniforms, transparent: true, depthWrite: false,
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D rawMap, clampedMap; uniform float sweep, opacity; varying vec2 vUv;
+    void main(){
+      vec4 color = mix(texture2D(clampedMap, vUv), texture2D(rawMap, vUv), smoothstep(sweep - 0.03, sweep + 0.03, vUv.x));
+      float scanline = smoothstep(0.014, 0.0, abs(vUv.x - sweep)) * step(0.001, sweep) * step(sweep, 0.999);
+      color.rgb += vec3(0.2, 0.85, 1.0) * scanline * 1.6; color.a = max(color.a, scanline * 0.8);
+      float edge = smoothstep(0.0, 0.08, vUv.x) * smoothstep(0.0, 0.08, 1.0 - vUv.x) * smoothstep(0.0, 0.08, vUv.y) * smoothstep(0.0, 0.08, 1.0 - vUv.y);
+      gl_FragColor = vec4(color.rgb, color.a * opacity * edge);
+    }`
+});
+huSliceMaterial.userData.baseOpacity = 1;
+const huSliceGroup = createGroup(); huSliceGroup.add(new THREE.Mesh(new THREE.PlaneGeometry(6, 6), huSliceMaterial));
+
+const latticeGroup = createGroup(), latticeVertices = [], LATTICE_HALF = 2.5;
+for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) {
+  const a = i - LATTICE_HALF, b = j - LATTICE_HALF, h = LATTICE_HALF;
+  latticeVertices.push(-h, a, b, h, a, b, a, -h, b, a, h, b, a, b, -h, a, b, h);
+}
+latticeGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(latticeVertices, 3)), makeMaterial(THREE.LineBasicMaterial, { color: CYAN, ...additive }, 0.6)));
+latticeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), makeMaterial(THREE.MeshStandardMaterial, { color: AMBER, emissive: AMBER, emissiveIntensity: 2 })));
+
+const CROP_WIDTH = 0.9, CROP_DEPTH = 0.6, CROP_SLICES = 8;
+const cropGroup = createGroup();
+cropGroup.add(createEdges(CROP_WIDTH, CROP_WIDTH, CROP_DEPTH, CYAN, 1), createGlassBox(CROP_WIDTH, CROP_WIDTH, CROP_DEPTH, CYAN, 0.1));
+for (let i = 0; i < CROP_SLICES; i++) {
+  const distanceFromCenter = Math.abs(i - (CROP_SLICES - 1) / 2) / 3.5;
+  const slice = new THREE.Mesh(new THREE.PlaneGeometry(CROP_WIDTH * 0.94, CROP_WIDTH * 0.94), makeMaterial(THREE.MeshBasicMaterial, { map: cropTexture, ...additive }, 0.75 - distanceFromCenter * 0.4));
+  slice.position.z = (i - (CROP_SLICES - 1) / 2) * (CROP_DEPTH * 0.9 / (CROP_SLICES - 1)); cropGroup.add(slice);
+}
+cropGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 16), makeMaterial(THREE.MeshStandardMaterial, { color: AMBER, emissive: AMBER, emissiveIntensity: 3 })));
+const CROP_PULL_TARGET = new THREE.Vector3(0, 0.1, 1.2);
+
+const speedupGroup = createGroup();
+const ctMonolith = new THREE.Group();
+ctMonolith.add(createEdges(1.6, 2.4, 1.1, AMBER, 1), createGlassBox(1.6, 2.4, 1.1, 0x6a4012, 0.4, { emissive: AMBER, emissiveIntensity: 0.35, metalness: 0.5 }));
+ctMonolith.position.x = -2.6;
+const cacheRing = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.04, 12, 64), makeMaterial(THREE.MeshStandardMaterial, { color: CYAN, emissive: CYAN, emissiveIntensity: 2.2, metalness: 0.8, roughness: 0.25 }));
+cacheRing.position.x = 1.2; cacheRing.rotation.y = Math.PI / 2;
+const CROP_STREAM_COUNT = 36;
+const cropStream = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), makeMaterial(THREE.MeshStandardMaterial, { color: CYAN, emissive: CYAN, emissiveIntensity: 2.2, metalness: 0.6, roughness: 0.2 }, 0.95), CROP_STREAM_COUNT);
+const monolithLabel = createLabel('int16 CT · ~2²⁵ values', '#ffb02e', 3.6), ringLabel = createLabel('lru_cache(1) RAM → diskcache', '#4fd8ff', 3.8), cropLabel = createLabel('float32 crop · ~2¹⁵', '#4fd8ff', 3);
+monolithLabel.position.set(-2.6, -1.9, 0); ringLabel.position.set(1.2, 1.3, 0); cropLabel.position.set(3.2, -0.9, 0);
+speedupGroup.add(ctMonolith, cacheRing, cropStream, monolithLabel, ringLabel, cropLabel);
+const streamDummy = new THREE.Object3D();
+
+const splitGroup = createGroup(), splitCubes = [];
+const cyanColor = new THREE.Color(CYAN), amberColor = new THREE.Color(AMBER), blendedColor = new THREE.Color();
+for (let i = 0; i < 28; i++) {
+  const diameterMm = i < 25 ? 32 - i * (28 / 24) : 0;
+  const size = 0.14 + (diameterMm / 32) * 0.6, angle = (i / 27 - 0.5) * 2;
+  const cube = createGlassBox(1, 1, 1, CYAN, 0.5, { emissiveIntensity: 0.6 });
+  const edges = createEdges(1, 1, 1, CYAN, 1); cube.add(edges); cube.scale.setScalar(size);
+  splitGroup.add(cube); splitCubes.push({ cube, edges, index: i, size, x: Math.sin(angle) * 5, z: 5 - Math.cos(angle) * 5 });
+}
+const validationLabel = createLabel('val_stride = 10 → every 10th cube → validation', '#ffb02e', 5); validationLabel.position.set(0, 2.3, 0); splitGroup.add(validationLabel);
+
+const portalGroup = createGroup();
+[{ label: 'ACT I · LIT', x: -6, color: AMBER, lit: true }, { label: 'ACT II · Classification · locked', x: 0, color: GREY, lit: false }, { label: 'ACT III · Full-CT Segmentation · locked', x: 6, color: GREY, lit: false }]
+  .forEach(({ label, x, color, lit }) => {
+    const strength = lit ? 1 : 0.3;
+    const pane = createGlassBox(3.6, 5.6, 0.04, color, 0.05 + 0.14 * strength, { fog: false, emissiveIntensity: lit ? 0.5 : 0.08 });
+    pane.position.set(x, 0, -14);
+    const frameMaterial = makeMaterial(THREE.MeshStandardMaterial, { color, metalness: 1, roughness: 0.25, emissive: color, emissiveIntensity: lit ? 1.4 : 0.25, fog: false }, strength);
+    [[0, 2.8, 3.68, 0.08], [0, -2.8, 3.68, 0.08], [-1.8, 0, 0.08, 5.6], [1.8, 0, 0.08, 5.6]].forEach(([offsetX, offsetY, width, height]) => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.1), frameMaterial); bar.position.set(x + offsetX, offsetY, -14); portalGroup.add(bar);
+    });
+    const caption = createLabel(label, lit ? '#ffb02e' : '#8d93a3', 4.6, false); caption.position.set(x, -3.5, -14);
+    portalGroup.add(pane, caption);
+  });
+
+/* ───────── storyboard ───────── */
+const DEFAULT_STATE = {
+  stack: 0, nodule: 0, separation: 0.22, spread: 0.3, cloud: 0, needles: 0, csv: 0, gap: 3.4, lasers: 0, slice: 0, sweep: 0,
+  lattice: 0, morph: 0, crop: 0, pull: 0, monolith: 0, arc: 0, lift: 0, portals: 0, orbit: 0,
+  camX: 0, camY: 0, camZ: 7, lookX: 0, lookY: -0.65, lookZ: 0
+};
+const BEATS = [
+  { shortTitle: 'Title', headline: 'Act I — The Data Refinery', subtitle: 'LUNA16 Pulmonary CT · 888 Scans → (1, 32, 48, 48) Tensors', metric: 'SimpleITK · .mhd + .raw',
+    state: { stack: 0.9, nodule: 1, separation: 0.35, orbit: 1 }, camera: [0, 0.6, 6.5], notes: `<b>Goal.</b> The pipeline bridges raw medical files and PyTorch’s training loop: CT volumes + CSV annotations → 4-item samples <code>(candidate_t, pos_t, series_uid, center_irc)</code>.<br><b>Formats.</b> Native DICOM, converted by LUNA to MetaIO: two files per scan across 10 subsets (888 scans). <code>.mhd</code> = metadata header (origin, voxel spacing, axis directions); <code>.raw</code> = raw bytes of the 3D voxel array.<br><b>series_uid.</b> DICOM series instance UID — like a UUID, treated as an opaque ASCII string of digits 0–9 and periods.<br><b>Parser.</b> <code>sitk.ReadImage</code> loads both files implicitly — no custom binary parser.` },
+  { shortTitle: 'The Haystack', headline: '99.9999% of a CT scan is not a nodule.', subtitle: '551,065 candidates. 1,351 are real nodules.', metric: 'class: 1 = nodule · 0 = non-nodule',
+    state: { stack: 0.05, separation: 1.2, spread: 1, cloud: 1, orbit: 0.6 }, camera: [0, 0, 8.5], delayed: [{ delayMs: 800, state: { needles: 1 } }], notes: `<b>Why crop.</b> Up to 99.9999% of CT voxels are not part of a nodule, and networks need fixed-size inputs — so each candidate is cropped around its center instead of feeding the whole volume.<br><b>candidates.csv.</b> ~551,065 rows: seriesuid, (X, Y, Z) in mm, binary class (1 = nodule [1,351], 0 = non-nodule).<br><b>Visual honesty.</b> The 3,000 cyan points and 7 amber needles are a visual metaphor, not to scale — the real counts are on screen.` },
+  { shortTitle: 'Stitching Ground Truth', headline: 'Two CSVs, one ground truth.', subtitle: 'Centers never match exactly — so we match by box, not distance.', metric: 'Δ ≤ diameter / 4 (per axis)',
+    state: { csv: 1, gap: 2.35 }, camera: [0, 0, 6.8], delayed: [{ delayMs: 1300, state: { lasers: 1 } }], notes: `<b>Two files.</b> candidates.csv (~551,065 rows) and annotations.csv (~1,186 rows: seriesuid, (X, Y, Z) mm, diameter_mm for ~1,200 nodules) must be stitched before training.<br><b>Fuzzy matching.</b> Center coordinates for the same nodule differ between files. <code>getCandidateInfoList()</code> groups annotations by series_uid and matches when every axis delta satisfies Δ ≤ diameter/4 — a bounding-box check, not Euclidean distance. Unmatched nodules default to 0.0 mm.<br><b>Clean interface.</b> <code>CandidateInfoTuple(isNodule_bool, diameter_mm, series_uid, center_xyz)</code> isolates data sanitization from training code.<br><b>Filtering/caching/sorting.</b> <code>require_on_disk=True</code> skips subsets not downloaded; <code>@functools.lru_cache(1)</code> caches the list; <code>sort(reverse=True)</code> puts true nodules first (largest → 0.0 mm), then non-nodules — enabling stratified slicing.` },
+  { shortTitle: 'Hounsfield Physics', headline: 'Clamp the physics.', subtitle: 'Bone glare and scanner artifacts out. The nodule stays.', metric: 'ct_a.clip(-1000, 1000) → [−1000, +1000] HU',
+    state: { slice: 1 }, camera: [0, 0, 6.8], lookAt: [0, -0.55, 0], delayed: [{ delayMs: 1200, state: { sweep: 1 }, durationMs: 3000 }], notes: `<b>Ct.__init__</b> loads the .mhd/.raw pair via SimpleITK into a 3D <code>np.float32</code> array (<code>self.hu_a</code>): three spatial axes, one intensity channel (channel dim omitted initially).<br><b>HU.</b> Air −1000 HU (~0 g/cc); water/soft tissue/tumors 0 HU (~1 g/cc); bone ≥ +1000 HU (~2–3 g/cc).<br><b>Clipping</b> <code>ct_a.clip(-1000,1000,ct_a)</code>: below −1000 (scanner out-of-field-of-view markers) → air; above +1000 (dense bone, metal implants) capped — irrelevant to lung nodules and can skew normalization layers like BatchNorm.<br><b>Scale awareness.</b> HU is not linear in g/cc above 0; fine since the model consumes HU directly — keep the [−1000, 1000] range in mind when combining with other channels.<br><i>The slice is a procedural illustration, not a real scan.</i>` },
+  { shortTitle: 'Coordinate Alchemy', headline: 'Millimeters become indices.', subtitle: 'Patient LPS (_xyz) → array (_irc) · voxels 1.125 × 1.125 × 2.5 mm', metric: 'coords_xyz = D · (cri ⊙ vxSize) + origin',
+    state: { lattice: 1 }, camera: [0, 0, 5.5], delayed: [{ delayMs: 1400, state: { morph: 1 }, durationMs: 2600 }], notes: `<b>Two systems.</b> Patient <code>_xyz</code>: millimeters, LPS (+X Left, +Y Posterior, +Z Superior), scan-independent arbitrary origin, used by the LUNA CSVs. Array <code>_irc</code>: voxel indices (Index, Row, Col), used to slice NumPy/PyTorch arrays.<br><b>Non-cubic voxels.</b> Scans are typically 512×512 (row×col) with 100–250 slices; anisotropic (e.g. 1.125×1.125×2.5 mm), so raw slices look vertically compressed unless scaled when plotted.<br><b>Metadata</b> from .mhd: origin_xyz (GetOrigin), vxSize_xyz (GetSpacing), 3×3 direction_a (GetDirection reshaped).<br><b>Manual conversion</b> avoids keeping the sitk.Image in memory. IRC→XYZ: flip IRC→CRI, scale by voxel sizes, multiply by direction_a (<code>@</code>), add origin. XYZ→IRC: reverse — subtract origin, multiply by D⁻¹, divide by vxSize, round, flip CRI→IRC.` },
+  { shortTitle: 'The Surgical Crop', headline: 'Cut out what matters.', subtitle: 'Return signature: (candidate_t, pos_t, series_uid, center_irc)', metric: 'candidate_t : float32 (1, 32, 48, 48)',
+    state: { stack: 0.25, nodule: 1, crop: 1 }, camera: [0, 0.1, 5], lookAt: [0, -0.55, 0], delayed: [{ delayMs: 1100, state: { pull: 1, stack: 0, nodule: 0 }, durationMs: 2200 }], notes: `<b>Ct.getRawCandidate</b> converts center_xyz → center_irc and slices a fixed <code>width_irc</code> chunk centered on the candidate (production code also clamps slices that fall outside array bounds).<br><b>LunaDataset</b> subclasses <code>torch.utils.data.Dataset</code>, flattening candidates across all CTs (optional series_uid filter for debugging). Requires <code>__len__</code> (len of candidateInfo_list) and <code>__getitem__(ndx)</code>.<br><b>Returns:</b> (1) <code>candidate_t</code>: float32 (1, 32, 48, 48) = (C, D, H, W) after unsqueeze(0); (2) <code>pos_t</code>: torch.long [not isNodule, isNodule] as expected by nn.CrossEntropyLoss; (3) <code>series_uid</code> for traceability; (4) <code>center_irc</code> tensor of voxel coordinates.` },
+  { shortTitle: 'The 50× Speedup Engine', headline: 'Pay the cost once.', subtitle: 'lru_cache(1) in RAM → diskcache on disk · ~50× speedup', metric: '~2²⁵ int16 values → ~2¹⁵ float32 values',
+    state: { monolith: 1 }, camera: [0.4, 0.2, 8.6], lookAt: [0.4, -0.75, 0], notes: `<b>Two-tier caching (~50×).</b> <code>getCt(series_uid)</code>: in-memory <code>@functools.lru_cache(1)</code>, one Ct in RAM — fast for sequential hits, misses often if order is randomized. <code>getCtRawCandidate(...)</code>: on-disk <code>@raw_cache.memoize</code> (diskcache) persisting cropped 32×48×48 chunks in <code>data-unversioned/cache</code>; after pass 1, getCt is never called again.<br><b>Why disk wins.</b> Reading a small float32 chunk (~2¹⁵ values) beats loading a whole int16 CT (~2²⁵), casting to float32 and slicing.<br><b>Cold vs warm.</b> Cold-cache timing depends on sample order (shuffling before pass 1 defeats the 1-entry lru_cache); warm-cache runs are fast regardless of order.<br><b>Invalidation.</b> If extraction/preprocessing logic changes materially, manually delete <code>data-unversioned/cache</code> or stale chunks keep being served.` },
+  { shortTitle: 'Strided Validation Split', headline: 'Hold some out.', subtitle: 'Sorted nodules, 32 mm down to 4 mm and 0.0 mm. Every 10th goes to validation.', metric: 'val_stride = 10 → [::val_stride]',
+    footnote: 'Illustrated at nodule level — in medical tasks, split at the patient/CT level to prevent leakage.',
+    state: { arc: 1 }, camera: [0, 1.2, 7.8], lookAt: [0, -0.4, 0], delayed: [{ delayMs: 1300, state: { lift: 1 } }], notes: `<b>Strided split</b> (<code>LunaDataset.__init__</code>): copies getCandidateInfoList() (so the cached list isn’t mutated), assigns every N-th sample (<code>[::val_stride]</code>, e.g. 10) to validation and deletes those indices from training. Because the list is sorted by class and diameter, both sets get balanced nodule sizes (~32 mm down to 4 mm, plus unmeasured 0.0 mm).<br><b>Three principles.</b> (1) Both splits cover the full variation of real inputs. (2) Neither contains unrepresentative samples unless testing outlier robustness. (3) No leakage — never put the same sample or multiple crops of one nodule in both sets. <b>Caveat:</b> in many medical tasks, split at the patient/CT level so one patient isn’t in both sets.<br><b>Subset-order gotcha.</b> candidateInfo_list only includes scans on disk, so sample indices shift when more LUNA subsets are decompressed.<br><b>Visual inspection</b> (vis.py/Matplotlib) early catches faulty assumptions before hours of training.` },
+  { shortTitle: 'The Three-Act Cliffhanger', headline: 'Act I is lit.', subtitle: 'Act II — Nodule Classification · Act III — Full-CT Segmentation: not built yet.', metric: 'Act I complete · Act II locked · Act III locked',
+    state: { portals: 1, lift: 1 }, camera: [0, 1.2, 3.5], lookAt: [0, -1.3, -14], durationMs: 2600,
+    notes: `<b>Cliffhanger.</b> Act I is complete: raw LUNA16 files → (1, 32, 48, 48) float32 tensors with <code>pos_t</code> labels, cached on disk and split into train/validation.<br><b>Not built yet.</b> Act II (nodule classification) and Act III (full-CT segmentation) are only teased — the portals are dimmed and locked, and no accuracies, ROC curves or training metrics are claimed.` }
+];
+
+/* ───────── controller ───────── */
+let state = { ...DEFAULT_STATE }, tweenFrom = { ...DEFAULT_STATE }, tweenTo = { ...DEFAULT_STATE };
+let tweenStart = 0, tweenDuration = 1600, currentBeat = -1, delayedTimers = [];
+const beatTarget = ({ state: overrides, camera: position, lookAt = [0, -0.65, 0] }) => {
+  const target = { ...DEFAULT_STATE, ...overrides };
+  [target.camX, target.camY, target.camZ] = position; [target.lookX, target.lookY, target.lookZ] = lookAt;
+  return target;
+};
+function startTween(durationMs) { tweenFrom = { ...state }; tweenStart = performance.now(); tweenDuration = durationMs; }
+function goToBeat(index) {
+  index = Math.max(0, Math.min(BEATS.length - 1, index));
+  if (index === currentBeat) return;
+  currentBeat = index; delayedTimers.forEach(clearTimeout); delayedTimers = [];
+  const beat = BEATS[index]; tweenTo = beatTarget(beat); startTween(beat.durationMs || 1600);
+  const text = byId('txt'); text.style.opacity = 0;
+  setTimeout(() => {
+    if (currentBeat !== index) return;
+    byId('h').innerHTML = beat.headline; byId('s').innerHTML = beat.subtitle; byId('m').innerHTML = beat.metric;
+    byId('f').textContent = beat.footnote || ''; byId('nt').innerHTML = beat.notes;
+    byId('ct').textContent = `${String(index + 1).padStart(2, '0')} / ${String(BEATS.length).padStart(2, '0')} · ${beat.shortTitle}`;
+    text.style.opacity = 1;
+  }, 350);
+  (beat.delayed || []).forEach((change) => delayedTimers.push(setTimeout(() => { Object.assign(tweenTo, change.state); startTween(change.durationMs || 1600); }, change.delayMs)));
+}
+byId('grid').innerHTML = BEATS.map((beat, i) => `<button data-index="${i}"><i>${String(i + 1).padStart(2, '0')}</i>${beat.shortTitle}</button>`).join('');
+byId('grid').onclick = (event) => { const button = event.target.closest('button'); if (button) { goToBeat(+button.dataset.index); byId('grid').classList.remove('on'); } };
+addEventListener('click', (event) => { if (!event.target.closest('#grid,#notes,#help')) goToBeat(currentBeat + 1); });
+addEventListener('keydown', (event) => {
+  const key = event.key;
+  if (key === 'ArrowRight' || key === ' ') { event.preventDefault(); goToBeat(currentBeat + 1); }
+  else if (key === 'ArrowLeft') goToBeat(currentBeat - 1);
+  else if (key === 'n' || key === 'N') byId('notes').classList.toggle('on');
+  else if (key === 'g' || key === 'G') byId('grid').classList.toggle('on');
+  else if (key === '?') byId('help').classList.toggle('on');
+  else if (key === 'Escape') { byId('grid').classList.remove('on'); byId('help').classList.remove('on'); }
+});
+let idleTimer;
+const wakeCursor = () => { document.body.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add('idle'), 2500); };
+addEventListener('mousemove', wakeCursor); wakeCursor();
+setTimeout(() => { byId('toast').style.opacity = 0; }, 5000);
+function resize() {
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+/* ───────── render loop ───────── */
+const laserPositions = laserGeometry.attributes.position;
+function render(now) {
+  requestAnimationFrame(render);
+  const seconds = now / 1000, progress = Math.min(1, (now - tweenStart) / tweenDuration);
+  const eased = progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
+  for (const key in tweenTo) state[key] = lerp(tweenFrom[key], tweenTo[key], eased);
+
+  stackSlices.forEach((slice, i) => { slice.position.z = (i - (SLICE_COUNT - 1) / 2) * state.separation; });
+  ctStack.rotation.set(-0.35, 0.55 + Math.sin(seconds * 0.2) * 0.1, 0); noduleGroup.rotation.copy(ctStack.rotation);
+  setGroupOpacity(ctStack, state.stack); setGroupOpacity(noduleGroup, state.nodule);
+  noduleSphere.scale.setScalar(1 + 0.15 * Math.sin(seconds * 3));
+  noduleWorldPosition.copy(noduleLocalPosition).applyEuler(ctStack.rotation);
+  noduleKeyLight.position.copy(noduleWorldPosition).add(new THREE.Vector3(0.3, 0.3, 0.9)); noduleKeyLight.intensity = state.nodule * 38;
+
+  haystack.scale.setScalar(state.spread); haystack.rotation.y = seconds * 0.03;
+  setGroupOpacity(candidateCloud, state.cloud); setGroupOpacity(noduleNeedles, state.needles);
+  ambientDust.rotation.y = seconds * 0.01; starfield.rotation.y = seconds * 0.004;
+
+  candidatesPlane.position.x = -state.gap; annotationsPlane.position.x = state.gap;
+  for (let i = 0; i < 6; i++) { const y = 0.6 - i * 0.24; laserPositions.setXYZ(2 * i, -state.gap + 1.7, y, 0.01); laserPositions.setXYZ(2 * i + 1, state.gap - 1.7, y, 0.01); }
+  laserPositions.needsUpdate = true;
+  setGroupOpacity(csvGroup, state.csv); matchLasers.material.opacity = state.csv * state.lasers; matchBox.material.opacity = state.csv * state.lasers * 0.9;
+
+  huSliceUniforms.sweep.value = state.sweep; huSliceUniforms.opacity.value = state.slice; setGroupOpacity(huSliceGroup, state.slice);
+
+  setGroupOpacity(latticeGroup, state.lattice);
+  latticeGroup.scale.set(lerp(0.47, 0.5, state.morph), lerp(0.47, 0.5, state.morph), lerp(1.05, 0.5, state.morph));
+  latticeGroup.rotation.set(lerp(0.62, 0.28, state.morph), lerp(0.78, 0.35 + Math.PI / 2, state.morph), 0);
+
+  cropGroup.position.lerpVectors(noduleWorldPosition, CROP_PULL_TARGET, state.pull); cropGroup.scale.setScalar(1 + state.pull * 0.6);
+  cropGroup.rotation.set(ctStack.rotation.x * (1 - state.pull), ctStack.rotation.y * (1 - state.pull) + state.pull * 0.35, 0);
+  setGroupOpacity(cropGroup, state.crop);
+
+  setGroupOpacity(speedupGroup, state.monolith);
+  ctMonolith.scale.setScalar(1 + 0.03 * Math.sin(seconds * 2)); cacheRing.scale.setScalar(1 + 0.06 * Math.sin(seconds * 6));
+  for (let i = 0; i < CROP_STREAM_COUNT; i++) {
+    const travel = (seconds * 0.7 + i / CROP_STREAM_COUNT) % 1;
+    streamDummy.position.set(1.2 + travel * 3, Math.sin(i * 2.1) * 0.5 * travel, Math.cos(i * 1.3) * 0.5 * travel);
+    streamDummy.scale.setScalar(1 - 0.3 * travel); streamDummy.updateMatrix(); cropStream.setMatrixAt(i, streamDummy.matrix);
+  }
+  cropStream.instanceMatrix.needsUpdate = true;
+
+  setGroupOpacity(splitGroup, state.arc);
+  splitCubes.forEach(({ cube, edges, index, size, x, z }) => {
+    const validationLift = index % 10 === 0 ? state.lift : 0;
+    cube.position.set(x, size / 2 - 0.2 + validationLift * 1.1, z);
+    blendedColor.copy(cyanColor).lerp(amberColor, validationLift);
+    cube.material.color.copy(blendedColor); cube.material.emissive.copy(blendedColor); edges.material.color.copy(blendedColor);
+  });
+  setGroupOpacity(portalGroup, state.portals);
+
+  camera.position.set(state.camX + Math.sin(seconds * 0.2) * 1.6 * state.orbit + Math.sin(seconds * 0.13) * 0.06, state.camY + Math.cos(seconds * 0.15) * 0.25 * state.orbit, state.camZ);
+  camera.lookAt(state.lookX, state.lookY, state.lookZ);
+  composer.render();
+}
+goToBeat(0); requestAnimationFrame(render);
+</script></body></html>

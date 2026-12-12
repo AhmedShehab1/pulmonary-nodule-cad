@@ -5,13 +5,18 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from pulmonary_cad.training.config import TrainingConfig, build_arg_parser
-from pulmonary_cad.training.metrics import EpochMetrics, compute_classification_metrics
+from pulmonary_cad.training.metrics import (
+    EpochMetrics,
+    EpochPredictions,
+    compute_classification_metrics,
+)
 
 if TYPE_CHECKING:
     from pulmonary_cad.training.classifier import NoduleClassifierTrainer, main
 
 __all__ = [
     "EpochMetrics",
+    "EpochPredictions",
     "TrainingConfig",
     "NoduleClassifierTrainer",
     "build_arg_parser",

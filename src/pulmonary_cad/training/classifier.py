@@ -19,11 +19,13 @@ if TYPE_CHECKING:
     from torch.utils.tensorboard import SummaryWriter
 
 from pulmonary_cad.config import get_runs_dir
+from pulmonary_cad.data.augmentation import AugmentationConfig
 from pulmonary_cad.data.datasets import LunaDataset
 from pulmonary_cad.models import NoduleClassifier3D
 from pulmonary_cad.training.config import TrainingConfig
 from pulmonary_cad.training.metrics import (
     EpochMetrics,
+    EpochPredictions,
     compute_classification_metrics,
     format_metrics_lines,
 )
@@ -45,20 +47,69 @@ def _extract_target_indices(label_tensor: torch.Tensor) -> torch.Tensor:
     )
 
 
-def _aggregate_epoch_metrics(
+def _aggregate_epoch_outputs(
     label_chunks: list[torch.Tensor],
     prob_chunks: list[torch.Tensor],
     loss_chunks: list[torch.Tensor],
     split_name: str,
-) -> tuple[EpochMetrics, int]:
-    """Concatenate per-batch CPU chunks and compute epoch classification metrics."""
+) -> tuple[EpochMetrics, EpochPredictions, int]:
+    """Concatenate per-batch CPU chunks into epoch metrics and per-sample predictions."""
     if not label_chunks:
         raise ValueError(f"{split_name} DataLoader yielded zero batches.")
 
     labels = torch.cat(label_chunks)
     pos_probs = torch.cat(prob_chunks)
     losses = torch.cat(loss_chunks)
-    return compute_classification_metrics(labels, pos_probs, losses), int(labels.numel())
+    metrics = compute_classification_metrics(labels, pos_probs, losses)
+    predictions = EpochPredictions(labels=labels, pos_probs=pos_probs)
+    return metrics, predictions, int(labels.numel())
+
+
+def _write_finite_scalars(
+    writer: SummaryWriter,
+    metrics: EpochMetrics,
+    step: int,
+) -> None:
+    """Write all finite scalar metrics for one epoch to ``writer``."""
+    for tag, value in metrics.to_scalar_dict().items():
+        if math.isfinite(value):
+            writer.add_scalar(tag, value, global_step=step)
+
+
+def _log_tb_distributions(
+    writer: SummaryWriter,
+    predictions: EpochPredictions,
+    step: int,
+) -> None:
+    """Write the PR curve and split positive-probability histograms for one epoch."""
+    finite_mask = torch.isfinite(predictions.pos_probs)
+    labels = predictions.labels[finite_mask]
+    probs = predictions.pos_probs[finite_mask]
+    pos_mask = labels == 1
+    neg_mask = labels == 0
+    has_pos = bool(pos_mask.any())
+    has_neg = bool(neg_mask.any())
+
+    if has_pos and has_neg:
+        writer.add_pr_curve("pr/curve", labels, probs, global_step=step)
+    if has_pos:
+        writer.add_histogram("prob/pos", probs[pos_mask], global_step=step)
+    if has_neg:
+        writer.add_histogram("prob/neg", probs[neg_mask], global_step=step)
+
+
+def _checkpoint_score(metrics: EpochMetrics, metric_name: str) -> float:
+    """Return a higher-is-better score for best-checkpoint selection."""
+    if metric_name == "loss":
+        return -metrics.loss_all
+    return float(getattr(metrics, metric_name))
+
+
+def _shuffle_balanced_samples(dataloader: DataLoader) -> None:
+    """Reshuffle a balanced dataset's class pools when it exposes ``shuffleSamples``."""
+    shuffle_fn = getattr(dataloader.dataset, "shuffleSamples", None)
+    if callable(shuffle_fn):
+        shuffle_fn()
 
 
 def _close_summary_writer(writer: Any) -> None:
@@ -67,6 +118,16 @@ def _close_summary_writer(writer: Any) -> None:
         writer.flush()
     finally:
         writer.close()
+
+
+def _has_native_bf16() -> bool:
+    """Return True only when the active CUDA device has hardware bfloat16 support."""
+    try:
+        return bool(torch.cuda.is_bf16_supported(including_emulation=False))
+    except TypeError:
+        return bool(
+            torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8
+        )
 
 
 class NoduleClassifierTrainer:
@@ -94,13 +155,14 @@ class NoduleClassifierTrainer:
         self.optimizer: torch.optim.Optimizer = self.init_optimizer()
 
         self.total_training_samples: int = 0
+        self._epoch_predictions: dict[str, EpochPredictions] = {}
         self.trn_writer: SummaryWriter | None = None
         self.val_writer: SummaryWriter | None = None
-        self.best_val_loss: float = math.inf
+        self.best_val_score: float = -math.inf
         self.amp_enabled: bool = self.config.use_amp and self.device.type == "cuda"
         self.amp_dtype: torch.dtype = (
             torch.bfloat16
-            if (self.amp_enabled and torch.cuda.is_bf16_supported())
+            if (self.amp_enabled and _has_native_bf16())
             else torch.float16
         )
         self.scaler: torch.amp.GradScaler = torch.amp.GradScaler(
@@ -113,12 +175,13 @@ class NoduleClassifierTrainer:
         )
         log.info(
             "Initialized NoduleClassifierTrainer run_name=%s run_dir=%s device=%s "
-            "trainable_params=%d amp_enabled=%s config=%s",
+            "trainable_params=%d amp_enabled=%s amp_dtype=%s config=%s",
             self.run_name,
             self.run_dir,
             self.device,
             trainable_params,
             self.amp_enabled,
+            self.amp_dtype,
             self.config,
         )
 
@@ -135,19 +198,48 @@ class NoduleClassifierTrainer:
             momentum=self.config.momentum,
         )
 
-    def _build_dataloader(self, is_val: bool, shuffle: bool) -> DataLoader:
-        """Construct a CPU-backed DataLoader with device-appropriate host pinning."""
-        dataset = LunaDataset(
-            val_stride=self.config.val_stride,
-            isValSet_bool=is_val,
+    def _is_balanced_split(self, is_val: bool) -> bool:
+        """Return True when the requested split uses class-balanced sampling."""
+        return not is_val and self.config.balance_ratio > 0
+
+    def _build_dataset(self, is_val: bool) -> LunaDataset:
+        """Create the split's ``LunaDataset``; balancing and augmentation apply to training only."""
+        dataset_kwargs: dict[str, Any] = {
+            "val_stride": self.config.val_stride,
+            "isValSet_bool": is_val,
+        }
+        if self._is_balanced_split(is_val):
+            dataset_kwargs["ratio_int"] = self.config.balance_ratio
+            dataset_kwargs["epoch_size"] = self.config.epoch_size
+        if not is_val and self.config.augmentation_enabled:
+            dataset_kwargs["augmentation"] = self.build_augmentation_config()
+        return LunaDataset(**dataset_kwargs)
+
+    def build_augmentation_config(self) -> AugmentationConfig:
+        """Translate the training config's augment_* fields into an AugmentationConfig."""
+        return AugmentationConfig(
+            flip=self.config.augment_flip,
+            offset=self.config.augment_offset,
+            scale=self.config.augment_scale,
+            rotate=self.config.augment_rotate,
+            noise=self.config.augment_noise,
         )
+
+    def _build_dataloader(self, is_val: bool, shuffle: bool) -> DataLoader:
+        """Construct a CPU-backed DataLoader with device-appropriate host pinning.
+
+        Balanced training loaders do not keep persistent workers: workers hold a
+        copy of the dataset, so re-creating them each epoch is what carries the
+        main-process ``shuffleSamples()`` reshuffle into the worker processes.
+        """
+        keep_workers = self.config.num_workers > 0 and not self._is_balanced_split(is_val)
         return DataLoader(
-            dataset,
+            self._build_dataset(is_val),
             batch_size=self.config.batch_size,
             num_workers=self.config.num_workers,
             pin_memory=(self.device.type == "cuda"),
             shuffle=shuffle,
-            persistent_workers=(self.config.num_workers > 0),
+            persistent_workers=keep_workers,
         )
 
     def init_train_dataloader(self) -> DataLoader:
@@ -208,9 +300,10 @@ class NoduleClassifierTrainer:
             prob_chunks.append(batch_probs)
             loss_chunks.append(batch_losses)
 
-        metrics, sample_count = _aggregate_epoch_metrics(
+        metrics, predictions, sample_count = _aggregate_epoch_outputs(
             label_chunks, prob_chunks, loss_chunks, split_name="Training"
         )
+        self._epoch_predictions["trn"] = predictions
         self.total_training_samples += sample_count
         return metrics
 
@@ -231,9 +324,10 @@ class NoduleClassifierTrainer:
                 prob_chunks.append(batch_probs)
                 loss_chunks.append(batch_losses)
 
-        metrics, _ = _aggregate_epoch_metrics(
+        metrics, predictions, _ = _aggregate_epoch_outputs(
             label_chunks, prob_chunks, loss_chunks, split_name="Validation"
         )
+        self._epoch_predictions["val"] = predictions
         return metrics
 
     def _init_tensorboard_writers(self) -> None:
@@ -267,8 +361,14 @@ class NoduleClassifierTrainer:
         assert writer is not None
         return writer
 
-    def log_metrics(self, epoch: int, split: str, metrics: EpochMetrics) -> None:
-        """Log formatted metrics to console and finite scalars to TensorBoard."""
+    def log_metrics(
+        self,
+        epoch: int,
+        split: str,
+        metrics: EpochMetrics,
+        predictions: EpochPredictions | None = None,
+    ) -> None:
+        """Log formatted metrics to console and scalars/distributions to TensorBoard."""
         for line in format_metrics_lines(epoch, split, metrics):
             log.info("%s", line)
 
@@ -276,13 +376,9 @@ class NoduleClassifierTrainer:
             return
 
         writer = self._resolve_tensorboard_writer(split)
-        for tag, value in metrics.to_scalar_dict().items():
-            if math.isfinite(value):
-                writer.add_scalar(
-                    tag,
-                    value,
-                    global_step=self.total_training_samples,
-                )
+        _write_finite_scalars(writer, metrics, self.total_training_samples)
+        if predictions is not None:
+            _log_tb_distributions(writer, predictions, self.total_training_samples)
         # Flush immediately so network/Drive FUSE mounts persist events each epoch.
         writer.flush()
 
@@ -354,13 +450,14 @@ class NoduleClassifierTrainer:
         return checkpoint
 
     def _save_epoch_checkpoints(self, epoch: int, val_metrics: EpochMetrics) -> None:
-        """Persist ``last.pt`` and update ``best.pt`` when validation loss improves."""
+        """Persist ``last.pt`` and update ``best.pt`` when the checkpoint metric improves."""
         if not self.config.save_checkpoints:
             return
         ckpt_dir = self.run_dir / "checkpoints"
         self.save_checkpoint(ckpt_dir / "last.pt", epoch, val_metrics)
-        if math.isfinite(val_metrics.loss_all) and val_metrics.loss_all < self.best_val_loss:
-            self.best_val_loss = val_metrics.loss_all
+        score = _checkpoint_score(val_metrics, self.config.checkpoint_metric)
+        if math.isfinite(score) and score > self.best_val_score:
+            self.best_val_score = score
             self.save_checkpoint(ckpt_dir / "best.pt", epoch, val_metrics)
 
     def train(self) -> list[dict[str, EpochMetrics]]:
@@ -381,11 +478,22 @@ class NoduleClassifierTrainer:
         history: list[dict[str, EpochMetrics]] = []
         try:
             for epoch in range(1, self.config.epochs + 1):
+                _shuffle_balanced_samples(train_dl)
                 trn_metrics = self.train_epoch(epoch, train_dl)
-                self.log_metrics(epoch, "trn", trn_metrics)
+                self.log_metrics(
+                    epoch,
+                    "trn",
+                    trn_metrics,
+                    predictions=self._epoch_predictions.pop("trn", None),
+                )
 
                 val_metrics = self.validate_epoch(epoch, val_dl)
-                self.log_metrics(epoch, "val", val_metrics)
+                self.log_metrics(
+                    epoch,
+                    "val",
+                    val_metrics,
+                    predictions=self._epoch_predictions.pop("val", None),
+                )
                 self._save_epoch_checkpoints(epoch, val_metrics)
 
                 history.append({"trn": trn_metrics, "val": val_metrics})
