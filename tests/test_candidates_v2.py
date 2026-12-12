@@ -18,6 +18,7 @@ from pulmonary_cad.config import (
     get_luna_data_dir,
 )
 from pulmonary_cad.data import (
+    LEGACY_FLOAT32_CACHE_SCOPES,
     RAW_CACHE_SCOPE,
     getCache,
     getCandidateInfoList,
@@ -203,12 +204,17 @@ def test_raw_disk_cache_scope_isolates_v1_v2_and_legacy(tmp_path, monkeypatch):
     v1_scope = get_raw_cache_scope("candidates.csv")
     assert v2_scope == f"{RAW_CACHE_SCOPE}__candidates_V2"
     assert v1_scope == f"{RAW_CACHE_SCOPE}__candidates"
-    assert len({RAW_CACHE_SCOPE, v1_scope, v2_scope}) == 3
+    assert v2_scope not in LEGACY_FLOAT32_CACHE_SCOPES
+    assert v1_scope not in LEGACY_FLOAT32_CACHE_SCOPES
+    assert len({*LEGACY_FLOAT32_CACHE_SCOPES, v1_scope, v2_scope}) == (
+        len(LEGACY_FLOAT32_CACHE_SCOPES) + 2
+    )
 
-    # Pre-populate legacy and V1 scopes with sentinel directories to ensure no reuse.
-    legacy_cache = getCache(RAW_CACHE_SCOPE, cache_dir=str(cache_dir))
-    legacy_cache.set("sentinel", "stale_v1")
-    legacy_cache.close()
+    # Pre-populate legacy float32 scopes with sentinel directories to ensure no reuse.
+    for legacy_scope in LEGACY_FLOAT32_CACHE_SCOPES:
+        legacy_cache = getCache(legacy_scope, cache_dir=str(cache_dir))
+        legacy_cache.set("sentinel", "stale_float32")
+        legacy_cache.close()
 
     getCt.cache_clear()
     _get_raw_cache.cache_clear()

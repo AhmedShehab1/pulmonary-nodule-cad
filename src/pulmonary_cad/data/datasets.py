@@ -22,13 +22,18 @@ from pulmonary_cad.config import (
     get_luna_data_dir,
 )
 from pulmonary_cad.data.augmentation import AugmentationConfig, augment_candidate
-from pulmonary_cad.data.cache import getCache
+from pulmonary_cad.data.cache import decode_hu_crop, encode_hu_crop, getCache
 from pulmonary_cad.data.coordinates import IrcTuple
 from pulmonary_cad.data.ct import Ct
 
 log = logging.getLogger(__name__)
 
-RAW_CACHE_SCOPE = "luna_raw_candidates"
+RAW_CACHE_SCOPE = "luna_raw_candidates_i16"
+LEGACY_FLOAT32_CACHE_SCOPES: tuple[str, ...] = (
+    "luna_raw_candidates",
+    "luna_raw_candidates__candidates_V2",
+    "luna_raw_candidates__candidates",
+)
 HELDOUT_TEST_SUBSETS: tuple[str, ...] = ("subset9",)
 
 
@@ -43,12 +48,12 @@ CandidateInfoTuple = namedtuple(
 
 
 def get_raw_cache_scope(candidates_filename: str | None = None) -> str:
-    """Return a candidates-versioned diskcache scope directory name.
+    """Return a candidates- and format-versioned diskcache scope directory name.
 
-    Includes the configured candidates CSV stem (for example
-    ``"luna_raw_candidates__candidates_V2"`` vs
-    ``"luna_raw_candidates__candidates"``) so V1 and V2 disk caches — and any
-    legacy unversioned ``"luna_raw_candidates"`` cache — remain strictly isolated.
+    Includes the ``int16`` format prefix and configured candidates CSV stem (for
+    example ``"luna_raw_candidates_i16__candidates_V2"`` vs
+    ``"luna_raw_candidates_i16__candidates"``) so V1, V2, and legacy float32
+    caches (:data:`LEGACY_FLOAT32_CACHE_SCOPES`) remain strictly isolated.
     """
     filename = (
         candidates_filename
@@ -264,9 +269,10 @@ def _get_raw_candidate_fn(cache_dir: str, cache_scope: str):
         series_uid: str,
         center_xyz: tuple[float, ...],
         width_irc: tuple[int, ...],
-    ) -> tuple[np.ndarray, IrcTuple]:
+    ) -> bytes:
         ct = getCt(series_uid)
-        return ct.getRawCandidate(center_xyz, width_irc)
+        chunk, center_irc = ct.getRawCandidate(center_xyz, width_irc)
+        return encode_hu_crop(chunk, center_irc)
 
     return _fetch_raw_candidate
 
@@ -276,9 +282,9 @@ def getCtRawCandidate(
     center_xyz: Sequence[float],
     width_irc: Sequence[int],
 ) -> tuple[np.ndarray, IrcTuple]:
-    """Fetch a 3D candidate patch using the version-isolated gzip disk cache."""
+    """Fetch a 3D float32 candidate patch backed by the gzip-compressed int16 disk cache."""
     fn = _get_raw_candidate_fn(get_luna_cache_dir(), get_raw_cache_scope())
-    return fn(series_uid, tuple(center_xyz), tuple(width_irc))
+    return decode_hu_crop(fn(series_uid, tuple(center_xyz), tuple(width_irc)))
 
 
 def _sort_candidates(candidates: list[CandidateInfoTuple], sortby_str: str) -> None:
