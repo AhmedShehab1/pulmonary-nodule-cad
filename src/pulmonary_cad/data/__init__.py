@@ -14,12 +14,18 @@ from pulmonary_cad.data.coordinates import IrcTuple, XyzTuple, irc2xyz, xyz2irc
 from pulmonary_cad.data.ct import Ct
 from pulmonary_cad.data.datasets import (
     CandidateInfoTuple,
+    HELDOUT_TEST_SUBSETS,
+    HeldOutLeakError,
     LunaDataset,
     RAW_CACHE_SCOPE,
+    assert_no_heldout_series,
+    getAnnotations,
     getCandidateInfoList,
     getCt,
     getCtRawCandidate,
+    getSeriesSubsetMap,
     get_raw_cache_scope,
+    summarize_candidates,
 )
 
 if TYPE_CHECKING:
@@ -37,12 +43,18 @@ __all__ = [
     "xyz2irc",
     "Ct",
     "CandidateInfoTuple",
+    "HELDOUT_TEST_SUBSETS",
+    "HeldOutLeakError",
     "RAW_CACHE_SCOPE",
+    "assert_no_heldout_series",
+    "getAnnotations",
+    "getSeriesSubsetMap",
     "get_raw_cache_scope",
     "getCandidateInfoList",
     "getCt",
     "getCtRawCandidate",
     "LunaDataset",
+    "summarize_candidates",
     "warm_candidate_cache",
 ]
 
