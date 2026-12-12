@@ -11,6 +11,7 @@
 - **Class-balanced sampling & training-only 3D augmentation (`pulmonary_cad.data.datasets`, `pulmonary_cad.data.augmentation`)**: Configurable negative-to-positive training interleaving (`--balance-ratio`, `--epoch-size`) with per-epoch pool reshuffling, and 3D training-only affine + intensity augmentation (`--augmented` preset with per-transform overrides `--augment-flip`, `--augment-offset`, `--augment-scale`, `--augment-rotate`, `--augment-noise`).
 - **Candidate visualization (`pulmonary_cad.visualization.slices`)**: `findPositiveSamples` and `showCandidate` for inspecting orthogonal full-CT views alongside zoomed axial nodule slices.
 - **3D CNN nodule classifier (`pulmonary_cad.models`)**: `Conv3dBlock` and `NoduleClassifier3D` featuring 3D batch-normalized input conditioning, four downsampling stages, dynamic flattened head sizing from `input_shape`, Kaiming normal weight initialization with zero biases, and `(logits, probabilities)` outputs.
+- **Segmentation nodule masks (`pulmonary_cad.data.masks`)**: `getAnnotationsByUid` groups `annotations.csv` nodules by `series_uid`, and `getCtMask` builds one boolean 3D mask per CT on demand (a millimetre-accurate ball per annotated nodule via `addSphere` / `buildNoduleMask`, same shape as `Ct.hu_a`), with no masks stored on disk.
 - **Training orchestration, metrics & TensorBoard diagnostics (`pulmonary_cad.training`, `pulmonary_cad.utils.logging`)**: Validated `TrainingConfig` and CLI entry point (`pulmonary-cad-train` / `python -m pulmonary_cad.training.classifier`), idempotent package logging, `NoduleClassifierTrainer` with device selection, SGD optimization, lazy `DataLoader` factories, hardware-only `bfloat16` CUDA AMP (falling back to `float16` + `GradScaler` when native `bfloat16` is unavailable), atomic checkpointing (`last.pt` and `best.pt` via `--checkpoint-metric {f1,recall,auc,loss}`), pure CPU `EpochMetrics` (`pr/precision`, `pr/recall`, `pr/f1`, `roc/auc` plus per-class loss/accuracy with zero-count guards), and TensorBoard PR curves (`pr/curve`) and split positive-probability histograms (`prob/pos`, `prob/neg`).
 
 ## Dataset & Candidate Version (`candidates_V2.csv`)
@@ -24,7 +25,7 @@ The pipeline uses LUNA16's **`candidates_V2.csv`** by default (`754,975` rows, `
 
 - [x] **Stage 1 — Data Pipeline & Visualization**: LUNA16 metadata indexing, SimpleITK CT ingestion, coordinate transforms, gzip disk caching, PyTorch `Dataset`, and slice inspection tools.
 - [ ] **Stage 2 — 3D Nodule Classification**: 3D CNN candidate classifier, AMP-enabled training/validation loops, per-class metric tracking, experiment logging, class-balanced sampling, and 3D data augmentation.
-- [ ] **Stage 3 — Segmentation & End-to-End CAD**: 3D U-Net nodule segmentation, connected-component candidate generation, and FROC evaluation.
+- [ ] **Stage 3 — Segmentation & End-to-End CAD**: on-demand nodule masks from annotations (done), 3D U-Net nodule segmentation, connected-component candidate generation, and FROC evaluation.
 
 ## Repository Structure
 
@@ -41,6 +42,7 @@ pulmonary-nodule-cad/
 │       │   ├── coordinates.py
 │       │   ├── ct.py
 │       │   ├── datasets.py
+│       │   ├── masks.py
 │       │   └── prepcache.py
 │       ├── models/
 │       │   ├── __init__.py
@@ -58,7 +60,8 @@ pulmonary-nodule-cad/
 │           └── slices.py
 ├── notebooks/
 │   ├── 01_data_exploration.ipynb
-│   └── 02_train_classifier.ipynb
+│   ├── 02_train_classifier.ipynb
+│   └── 03_segmentation_masks.ipynb
 ├── tests/
 │   ├── test_augmentation.py
 │   ├── test_balanced_sampling.py
@@ -66,6 +69,7 @@ pulmonary-nodule-cad/
 │   ├── test_checkpoints_and_tb.py
 │   ├── test_classifier_model.py
 │   ├── test_coordinates.py
+│   ├── test_masks.py
 │   ├── test_metrics.py
 │   ├── test_training_config.py
 │   └── test_training_loop.py
@@ -135,3 +139,4 @@ Override individual transforms on top of `--augmented` (or enable a single trans
 
 1. Open [notebooks/01_data_exploration.ipynb](notebooks/01_data_exploration.ipynb) to stage LUNA16 subsets from Google Drive onto Colab's local SSD (`/content/luna16`), index candidates, and inspect orthogonal CT slices.
 2. Open [notebooks/02_train_classifier.ipynb](notebooks/02_train_classifier.ipynb) to stage configurable subsets, warm the local SSD cache, run balanced + augmented smoke tests or CLI ablation presets, verify checkpoint reload parity, and inspect TensorBoard scalars, PR curves, and probability histograms.
+3. Open [notebooks/03_segmentation_masks.ipynb](notebooks/03_segmentation_masks.ipynb) to build nodule masks for `subset0`, overlay them on CT slices, and check every annotated scan.
