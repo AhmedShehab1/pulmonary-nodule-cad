@@ -9,17 +9,24 @@ from pulmonary_cad.data.augmentation import (
     augment_candidate,
     build_affine_transform,
 )
-from pulmonary_cad.data.cache import GzipDisk, getCache
+from pulmonary_cad.data.cache import GzipDisk, decode_hu_crop, encode_hu_crop, getCache
 from pulmonary_cad.data.coordinates import IrcTuple, XyzTuple, irc2xyz, xyz2irc
 from pulmonary_cad.data.ct import Ct
 from pulmonary_cad.data.datasets import (
     CandidateInfoTuple,
+    HELDOUT_TEST_SUBSETS,
+    HeldOutLeakError,
+    LEGACY_FLOAT32_CACHE_SCOPES,
     LunaDataset,
     RAW_CACHE_SCOPE,
+    assert_no_heldout_series,
+    getAnnotations,
     getCandidateInfoList,
     getCt,
     getCtRawCandidate,
+    getSeriesSubsetMap,
     get_raw_cache_scope,
+    summarize_candidates,
 )
 from pulmonary_cad.data.masks import (
     AnnotationTuple,
@@ -48,6 +55,8 @@ __all__ = [
     "augment_candidate",
     "build_affine_transform",
     "GzipDisk",
+    "decode_hu_crop",
+    "encode_hu_crop",
     "getCache",
     "IrcTuple",
     "XyzTuple",
@@ -55,12 +64,19 @@ __all__ = [
     "xyz2irc",
     "Ct",
     "CandidateInfoTuple",
+    "HELDOUT_TEST_SUBSETS",
+    "HeldOutLeakError",
+    "LEGACY_FLOAT32_CACHE_SCOPES",
     "RAW_CACHE_SCOPE",
+    "assert_no_heldout_series",
+    "getAnnotations",
+    "getSeriesSubsetMap",
     "get_raw_cache_scope",
     "getCandidateInfoList",
     "getCt",
     "getCtRawCandidate",
     "LunaDataset",
+    "summarize_candidates",
     "AnnotationTuple",
     "addSphere",
     "buildNoduleMask",

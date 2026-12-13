@@ -1,0 +1,317 @@
+{
+  "schema_version": 1,
+  "act": 2,
+  "source_script": "scripts/export_act2_assets.py",
+  "git_commit": "9c51fbeb75b241b8b9f2fa508f9b56ddaa272fc3",
+  "date": "2026-12-13",
+  "timestamp_utc": "2026-12-13T04:44:46.239040+00:00",
+  "seed": null,
+  "run_name": "2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1",
+  "eval_test_source": "presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json",
+  "threshold": 0.8744633793830872,
+  "threshold_source": "validation:eval_val.json",
+  "data_files": {
+    "eval_test_json": "presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json",
+    "annotations_csv": "annotations.csv",
+    "candidates_csv": "candidates_V2.csv",
+    "subset_archive": "subset9.zip"
+  },
+  "protagonist": {
+    "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+    "subset": "subset9",
+    "subset_archive": "subset9.zip",
+    "mhd_file": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+    "raw_file": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw",
+    "diameter_mm": 6.39203287,
+    "score": 0.948961615562439,
+    "found": true,
+    "threshold": 0.8744633793830872,
+    "center_xyz_mm": [
+      99.31366099,
+      42.14719908,
+      -142.5090989
+    ],
+    "center_irc": [
+      142,
+      267,
+      378
+    ],
+    "ct_shape_irc": [
+      238,
+      512,
+      512
+    ],
+    "voxel_spacing_xyz_mm": [
+      0.703125,
+      0.703125,
+      1.25
+    ],
+    "origin_xyz_mm": [
+      -166.5,
+      -145.8,
+      -320.5
+    ],
+    "hu_window": [
+      -1000.0,
+      1000.0
+    ],
+    "annotation_xyz_mm": [
+      99.7584658,
+      42.83369719,
+      -142.7906833
+    ],
+    "candidates_total": 513,
+    "positives": 9,
+    "false_positives_at_threshold": 8
+  },
+  "failure_case": {
+    "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845",
+    "subset": "subset9",
+    "subset_archive": "subset9.zip",
+    "mhd_file": "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845.mhd",
+    "raw_file": "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845.raw",
+    "diameter_mm": 4.997750194,
+    "score": 0.3268353044986725,
+    "found": false,
+    "threshold": 0.8744633793830872,
+    "center_xyz_mm": [
+      97.23149359,
+      -114.9186955,
+      -134.8731105
+    ],
+    "center_irc": [
+      133,
+      317,
+      406
+    ],
+    "ct_shape_irc": [
+      172,
+      512,
+      512
+    ],
+    "voxel_spacing_xyz_mm": [
+      0.6640625,
+      0.6640625,
+      1.7999999523162842
+    ],
+    "origin_xyz_mm": [
+      -172.66797,
+      -325.66797,
+      -373.8
+    ],
+    "hu_window": [
+      -1000.0,
+      1000.0
+    ],
+    "kind": "false_negative",
+    "selection_rule": "largest_missed_nodule_within_v2_ceiling",
+    "scan_ordinal": 84,
+    "matched_positive_candidates": 1
+  },
+  "atlas_layout": {
+    "columns": 8,
+    "rows": 1,
+    "tile_width": 48,
+    "tile_height": 48,
+    "depth_indices": [
+      2,
+      6,
+      10,
+      14,
+      18,
+      22,
+      26,
+      30
+    ],
+    "center_depth_index": 16
+  },
+  "total_assets_bytes": 615759,
+  "assets": [
+    {
+      "asset_id": "beat07-protagonist-atlas",
+      "file": "beat07_protagonist_crop_atlas.png",
+      "path": "presentation/assets/act-2/crops/beat07_protagonist_crop_atlas.png",
+      "act": 2,
+      "beat": "07",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+      "source_script": "scripts/export_act2_assets.py",
+      "git_commit": "9c51fbeb75b241b8b9f2fa508f9b56ddaa272fc3",
+      "seed": null,
+      "date": "2026-12-13",
+      "data_files": [
+        "presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 12259,
+      "loaded_by_deck": true,
+      "notes": "8-slice horizontal atlas (384x48) of protagonist nodule (score 0.9490) in [-1000, +1000] HU."
+    },
+    {
+      "asset_id": "beat07-protagonist-center",
+      "file": "beat07_protagonist_crop_center.png",
+      "path": "presentation/assets/act-2/crops/beat07_protagonist_crop_center.png",
+      "act": 2,
+      "beat": "07",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+      "source_script": "scripts/export_act2_assets.py",
+      "git_commit": "9c51fbeb75b241b8b9f2fa508f9b56ddaa272fc3",
+      "seed": null,
+      "date": "2026-12-13",
+      "data_files": [
+        "presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 1590,
+      "loaded_by_deck": true,
+      "notes": "Center axial 48x48 slice (depth 16) of protagonist nodule (score 0.9490) in [-1000, +1000] HU."
+    },
+    {
+      "asset_id": "beat07-protagonist-npy",
+      "file": "beat07_protagonist_crop.npy",
+      "path": "presentation/assets/act-2/crops/beat07_protagonist_crop.npy",
+      "act": 2,
+      "beat": "07",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004",
+      "source_script": "scripts/export_act2_assets.py",
+      "git_commit": "9c51fbeb75b241b8b9f2fa508f9b56ddaa272fc3",
+      "seed": null,
+      "date": "2026-12-13",
+      "data_files": [
+        "presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.195557219224169985110295082004.raw"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 295040,
+      "loaded_by_deck": false,
+      "notes": "Reference float32 (1, 32, 48, 48) protagonist crop from getCtRawCandidate (not loaded by deck)."
+    },
+    {
+      "asset_id": "beat08-failure-case-atlas",
+      "file": "beat08_failure_crop_atlas.png",
+      "path": "presentation/assets/act-2/crops/beat08_failure_crop_atlas.png",
+      "act": 2,
+      "beat": "08",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845",
+      "source_script": "scripts/export_act2_assets.py",
+      "git_commit": "9c51fbeb75b241b8b9f2fa508f9b56ddaa272fc3",
+      "seed": null,
+      "date": "2026-12-13",
+      "data_files": [
+        "presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845.raw"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 8956,
+      "loaded_by_deck": true,
+      "notes": "8-slice horizontal atlas (384x48) of failure-case nodule (score 0.3268) in [-1000, +1000] HU."
+    },
+    {
+      "asset_id": "beat08-failure-case-center",
+      "file": "beat08_failure_crop_center.png",
+      "path": "presentation/assets/act-2/crops/beat08_failure_crop_center.png",
+      "act": 2,
+      "beat": "08",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845",
+      "source_script": "scripts/export_act2_assets.py",
+      "git_commit": "9c51fbeb75b241b8b9f2fa508f9b56ddaa272fc3",
+      "seed": null,
+      "date": "2026-12-13",
+      "data_files": [
+        "presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845.raw"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 1179,
+      "loaded_by_deck": true,
+      "notes": "Center axial 48x48 slice (depth 16) of failure-case nodule (score 0.3268) in [-1000, +1000] HU."
+    },
+    {
+      "asset_id": "beat08-failure-case-npy",
+      "file": "beat08_failure_crop.npy",
+      "path": "presentation/assets/act-2/crops/beat08_failure_crop.npy",
+      "act": 2,
+      "beat": "08",
+      "kind": "real",
+      "series_uid": "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845",
+      "source_script": "scripts/export_act2_assets.py",
+      "git_commit": "9c51fbeb75b241b8b9f2fa508f9b56ddaa272fc3",
+      "seed": null,
+      "date": "2026-12-13",
+      "data_files": [
+        "presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json",
+        "candidates_V2.csv",
+        "subset9.zip",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845.mhd",
+        "1.3.6.1.4.1.14519.5.2.1.6279.6001.771741891125176943862272696845.raw"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 295040,
+      "loaded_by_deck": false,
+      "notes": "Reference float32 (1, 32, 48, 48) failure-case crop from getCtRawCandidate (not loaded by deck)."
+    },
+    {
+      "asset_id": "act2-crops-metadata",
+      "file": "act2_crops.json",
+      "path": "presentation/assets/act-2/crops/act2_crops.json",
+      "act": 2,
+      "beat": "07-08",
+      "kind": "real",
+      "series_uid": null,
+      "source_script": "scripts/export_act2_assets.py",
+      "git_commit": "9c51fbeb75b241b8b9f2fa508f9b56ddaa272fc3",
+      "seed": null,
+      "date": "2026-12-13",
+      "data_files": [
+        "presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json",
+        "subset9.zip"
+      ],
+      "hu_window": [
+        -1000.0,
+        1000.0
+      ],
+      "size_bytes": 1695,
+      "loaded_by_deck": true,
+      "notes": "De-identified protagonist and failure-case crop metadata and scores (no series_uid)."
+    }
+  ]
+}

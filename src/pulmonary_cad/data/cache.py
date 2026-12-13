@@ -4,12 +4,93 @@ from __future__ import annotations
 
 import gzip
 import os
+import struct
 from io import BytesIO
+from typing import Sequence
 
+import numpy as np
 from diskcache import Disk, FanoutCache
 from diskcache.core import MODE_BINARY
 
 from pulmonary_cad.config import get_luna_cache_dir
+from pulmonary_cad.data.coordinates import IrcTuple
+
+_CROP_HEADER = struct.Struct("<6i")
+_INT16_MIN = np.iinfo(np.int16).min
+_INT16_MAX = np.iinfo(np.int16).max
+
+
+def _validate_float_hu_range(chunk: np.ndarray) -> None:
+    """Reject NaN/Inf or out-of-int16-range floating-point HU arrays."""
+    if not np.isfinite(chunk).all():
+        raise ValueError("HU crop contains non-finite values (NaN or Inf).")
+    if float(chunk.min()) < _INT16_MIN or float(chunk.max()) > _INT16_MAX:
+        raise ValueError(
+            f"HU crop values outside int16 range [{_INT16_MIN}, {_INT16_MAX}]."
+        )
+
+
+def encode_hu_crop(
+    chunk: np.ndarray,
+    center_irc: IrcTuple | Sequence[int],
+) -> bytes:
+    """Losslessly pack a 3D integer-valued HU crop and ``center_irc`` into ``bytes``.
+
+    Storing exact ``int16`` Hounsfield Units cuts uncompressed payload size in half
+    relative to ``float32`` and produces a ``bytes`` object so ``GzipDisk`` applies
+    gzip compression for payloads above ``min_file_size``.
+    """
+    if chunk.ndim != 3:
+        raise ValueError(f"Expected a 3D crop array, got shape {chunk.shape!r}")
+    if len(center_irc) != 3:
+        raise ValueError(
+            f"Expected 3-element center_irc, got {len(center_irc)} elements"
+        )
+    if np.issubdtype(chunk.dtype, np.floating):
+        _validate_float_hu_range(chunk)
+
+    chunk_i16 = np.ascontiguousarray(chunk, dtype="<i2")
+    if not np.array_equal(chunk_i16, chunk):
+        raise ValueError(
+            "HU crop values must be exact int16 integers for lossless encoding."
+        )
+
+    header = _CROP_HEADER.pack(
+        int(chunk_i16.shape[0]),
+        int(chunk_i16.shape[1]),
+        int(chunk_i16.shape[2]),
+        int(center_irc[0]),
+        int(center_irc[1]),
+        int(center_irc[2]),
+    )
+    return header + chunk_i16.tobytes()
+
+
+def decode_hu_crop(payload: bytes) -> tuple[np.ndarray, IrcTuple]:
+    """Unpack ``encode_hu_crop`` bytes into a writable ``float32`` 3D array and ``IrcTuple``."""
+    if len(payload) < _CROP_HEADER.size:
+        raise ValueError(
+            f"Corrupt HU crop payload: expected at least {_CROP_HEADER.size} bytes, "
+            f"got {len(payload)}"
+        )
+    depth, height, width, ci, cr, cc = _CROP_HEADER.unpack_from(payload, 0)
+    if min(depth, height, width) < 0:
+        raise ValueError(
+            f"Corrupt HU crop shape in header: {(depth, height, width)!r}"
+        )
+    expected_bytes = _CROP_HEADER.size + depth * height * width * 2
+    if len(payload) != expected_bytes:
+        raise ValueError(
+            f"Corrupt HU crop payload length: expected {expected_bytes} bytes, "
+            f"got {len(payload)}"
+        )
+
+    chunk_f32 = (
+        np.frombuffer(payload, dtype="<i2", offset=_CROP_HEADER.size)
+        .reshape((depth, height, width))
+        .astype(np.float32)
+    )
+    return chunk_f32, IrcTuple(ci, cr, cc)
 
 
 class GzipDisk(Disk):

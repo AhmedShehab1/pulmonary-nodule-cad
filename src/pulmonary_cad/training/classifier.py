@@ -6,6 +6,7 @@ import logging
 import math
 import os
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
@@ -29,7 +30,20 @@ from pulmonary_cad.training.metrics import (
     compute_classification_metrics,
     format_metrics_lines,
 )
+from pulmonary_cad.training.run_summary import (
+    BestRunState,
+    RunContext,
+    build_run_summary,
+    epoch_record,
+    summarize_dataset_split,
+)
 from pulmonary_cad.utils.logging import configure_logging
+from pulmonary_cad.utils.provenance import (
+    get_git_info,
+    seed_everything,
+    utc_now_iso,
+    write_json_atomic,
+)
 
 log = logging.getLogger(
     "pulmonary_cad.training.classifier" if __name__ == "__main__" else __name__
@@ -145,6 +159,11 @@ class NoduleClassifierTrainer:
             self.config.runs_dir if self.config.runs_dir is not None else get_runs_dir()
         )
         self.run_dir: Path = runs_dir / self.config.experiment_group / self.run_name
+        self.started_utc: str = utc_now_iso()
+        self.git_info: dict[str, Any] = get_git_info()
+
+        if self.config.seed is not None:
+            seed_everything(self.config.seed)
 
         self.device: torch.device = (
             device
@@ -159,6 +178,8 @@ class NoduleClassifierTrainer:
         self.trn_writer: SummaryWriter | None = None
         self.val_writer: SummaryWriter | None = None
         self.best_val_score: float = -math.inf
+        self.best_epoch: int | None = None
+        self.best_val_record: dict[str, Any] | None = None
         self.amp_enabled: bool = self.config.use_amp and self.device.type == "cuda"
         self.amp_dtype: torch.dtype = (
             torch.bfloat16
@@ -233,6 +254,10 @@ class NoduleClassifierTrainer:
         main-process ``shuffleSamples()`` reshuffle into the worker processes.
         """
         keep_workers = self.config.num_workers > 0 and not self._is_balanced_split(is_val)
+        generator: torch.Generator | None = None
+        if shuffle and self.config.seed is not None:
+            generator = torch.Generator()
+            generator.manual_seed(self.config.seed)
         return DataLoader(
             self._build_dataset(is_val),
             batch_size=self.config.batch_size,
@@ -240,6 +265,7 @@ class NoduleClassifierTrainer:
             pin_memory=(self.device.type == "cuda"),
             shuffle=shuffle,
             persistent_workers=keep_workers,
+            generator=generator,
         )
 
     def init_train_dataloader(self) -> DataLoader:
@@ -449,21 +475,95 @@ class NoduleClassifierTrainer:
         )
         return checkpoint
 
-    def _save_epoch_checkpoints(self, epoch: int, val_metrics: EpochMetrics) -> None:
-        """Persist ``last.pt`` and update ``best.pt`` when the checkpoint metric improves."""
+    def _save_epoch_checkpoints(
+        self,
+        epoch: int,
+        val_metrics: EpochMetrics,
+        val_record: dict[str, Any],
+    ) -> None:
+        """Track best validation epoch and persist ``last.pt`` / ``best.pt`` when enabled."""
+        score = _checkpoint_score(val_metrics, self.config.checkpoint_metric)
+        improved = math.isfinite(score) and score > self.best_val_score
+        if improved:
+            self.best_val_score = score
+            self.best_epoch = epoch
+            self.best_val_record = val_record
+
         if not self.config.save_checkpoints:
             return
         ckpt_dir = self.run_dir / "checkpoints"
         self.save_checkpoint(ckpt_dir / "last.pt", epoch, val_metrics)
-        score = _checkpoint_score(val_metrics, self.config.checkpoint_metric)
-        if math.isfinite(score) and score > self.best_val_score:
-            self.best_val_score = score
+        if improved:
             self.save_checkpoint(ckpt_dir / "best.pt", epoch, val_metrics)
+
+    def _write_run_summary(
+        self,
+        context: RunContext,
+        status: str,
+        epoch_records: list[dict[str, Any]],
+    ) -> Path:
+        """Atomically persist ``run_summary.json`` inside ``self.run_dir``."""
+        payload = build_run_summary(
+            context=context,
+            status=status,
+            best=BestRunState(
+                epoch=self.best_epoch,
+                score=self.best_val_score,
+                val_record=self.best_val_record,
+            ),
+            epochs=epoch_records,
+        )
+        return write_json_atomic(self.run_dir / "run_summary.json", payload)
+
+    def _run_epoch(
+        self,
+        epoch: int,
+        train_dl: DataLoader,
+        val_dl: DataLoader,
+        val_scan_count: int | None,
+    ) -> tuple[dict[str, EpochMetrics], dict[str, Any]]:
+        """Execute one train/validation epoch, log metrics, and update checkpoints."""
+        t0 = time.perf_counter()
+        _shuffle_balanced_samples(train_dl)
+        trn_metrics = self.train_epoch(epoch, train_dl)
+        self.log_metrics(
+            epoch,
+            "trn",
+            trn_metrics,
+            predictions=self._epoch_predictions.pop("trn", None),
+        )
+
+        val_metrics = self.validate_epoch(epoch, val_dl)
+        self.log_metrics(
+            epoch,
+            "val",
+            val_metrics,
+            predictions=self._epoch_predictions.pop("val", None),
+        )
+        split_metrics = {"trn": trn_metrics, "val": val_metrics}
+        record = epoch_record(
+            epoch, time.perf_counter() - t0, split_metrics, val_scan_count
+        )
+        self._save_epoch_checkpoints(epoch, val_metrics, record["val"])
+        return split_metrics, record
 
     def train(self) -> list[dict[str, EpochMetrics]]:
         """Execute configured training and validation epochs and return epoch history."""
         train_dl = self.init_train_dataloader()
         val_dl = self.init_val_dataloader()
+        train_summary = summarize_dataset_split(train_dl.dataset)
+        val_summary = summarize_dataset_split(val_dl.dataset)
+        val_scan_count = (
+            int(val_summary["series_count"]) if val_summary is not None else None
+        )
+        run_context = RunContext(
+            run_name=self.run_name,
+            started_utc=self.started_utc,
+            git_info=self.git_info,
+            config=self.config,
+            train_data_summary=train_summary,
+            val_data_summary=val_summary,
+        )
         log.info(
             "Starting training run_name=%s epochs=%d train_samples=%d (%d batches) "
             "val_samples=%d (%d batches)",
@@ -476,27 +576,19 @@ class NoduleClassifierTrainer:
         )
 
         history: list[dict[str, EpochMetrics]] = []
+        epoch_records: list[dict[str, Any]] = []
         try:
             for epoch in range(1, self.config.epochs + 1):
-                _shuffle_balanced_samples(train_dl)
-                trn_metrics = self.train_epoch(epoch, train_dl)
-                self.log_metrics(
-                    epoch,
-                    "trn",
-                    trn_metrics,
-                    predictions=self._epoch_predictions.pop("trn", None),
+                epoch_metrics, record = self._run_epoch(
+                    epoch, train_dl, val_dl, val_scan_count
                 )
-
-                val_metrics = self.validate_epoch(epoch, val_dl)
-                self.log_metrics(
-                    epoch,
-                    "val",
-                    val_metrics,
-                    predictions=self._epoch_predictions.pop("val", None),
-                )
-                self._save_epoch_checkpoints(epoch, val_metrics)
-
-                history.append({"trn": trn_metrics, "val": val_metrics})
+                history.append(epoch_metrics)
+                epoch_records.append(record)
+                self._write_run_summary(run_context, "running", epoch_records)
+            self._write_run_summary(run_context, "completed", epoch_records)
+        except BaseException:
+            self._write_run_summary(run_context, "failed", epoch_records)
+            raise
         finally:
             self.close_writers()
 

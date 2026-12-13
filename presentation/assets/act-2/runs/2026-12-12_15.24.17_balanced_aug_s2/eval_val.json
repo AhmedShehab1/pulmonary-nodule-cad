@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "kind": "classifier_evaluation",
+  "split": "val",
+  "final_test": false,
+  "created_utc": "2026-12-12T16:12:07.672322+00:00",
+  "git": {
+    "commit": "51c8a7b37a4ecabc2e8c34f11a3f6f07c983841f",
+    "dirty": false
+  },
+  "checkpoint": {
+    "path": "act2_subsets0-5/2026-12-12_15.24.17_balanced_aug_s2/checkpoints/best.pt",
+    "sha256": "e2a5909700f22819afc6ebc325c7c6460754bf1a2724aea4314fdd692d64af3b",
+    "epoch": 10,
+    "run_name": "2026-12-12_15.24.17_balanced_aug_s2"
+  },
+  "data": {
+    "candidates_csv": "candidates_V2.csv",
+    "subsets": [
+      "subset0",
+      "subset1",
+      "subset2",
+      "subset3",
+      "subset4",
+      "subset5"
+    ],
+    "scans": 54,
+    "candidates": 46237,
+    "positives": 109,
+    "negatives": 46128,
+    "heldout_test_subsets": [
+      "subset9"
+    ]
+  },
+  "threshold_rule": {
+    "text": "Lowest threshold on validation keeping false positives <= floor(4 * n_val_scans) (best recall at <= 4 FP/scan), applied unchanged to the held-out test set.",
+    "max_fp_per_scan": 4.0
+  },
+  "chosen_threshold": {
+    "value": 0.8737778067588806,
+    "source": "validation_fp_budget"
+  },
+  "at_chosen_threshold": {
+    "threshold": 0.8737778067588806,
+    "confusion": {
+      "tp": 85,
+      "fp": 216,
+      "tn": 45912,
+      "fn": 24
+    },
+    "candidate_recall": 0.7798165137614679,
+    "precision": 0.2823920265780731,
+    "f1": 0.4146341463414634,
+    "fp_per_scan": 4.0,
+    "nodules": {
+      "found": 62,
+      "total": 77,
+      "v2_ceiling": 75,
+      "recall": 0.8051948051948052,
+      "recall_within_ceiling": 0.8266666666666667
+    },
+    "accuracy_trap_context": {
+      "accuracy_pct": 99.48093518178082,
+      "candidate_recall": 0.7798165137614679
+    }
+  },
+  "at_threshold_0_5": {
+    "threshold": 0.5,
+    "confusion": {
+      "tp": 95,
+      "fp": 590,
+      "tn": 45538,
+      "fn": 14
+    },
+    "candidate_recall": 0.8715596330275229,
+    "precision": 0.1386861313868613,
+    "f1": 0.23929471032745592,
+    "fp_per_scan": 10.925925925925926,
+    "nodules": {
+      "found": 67,
+      "total": 77,
+      "v2_ceiling": 75,
+      "recall": 0.8701298701298701,
+      "recall_within_ceiling": 0.8933333333333333
+    },
+    "accuracy_trap_context": {
+      "accuracy_pct": 98.69368687414841,
+      "candidate_recall": 0.8715596330275229
+    }
+  },
+  "froc": [
+    {
+      "target_fp_per_scan": 0.5,
+      "threshold": 0.9992297887802124,
+      "fp": 27,
+      "fp_per_scan": 0.5,
+      "candidate_recall": 0.5045871559633027,
+      "nodules_found": 44,
+      "nodule_recall": 0.5714285714285714
+    },
+    {
+      "target_fp_per_scan": 1.0,
+      "threshold": 0.9953269958496094,
+      "fp": 54,
+      "fp_per_scan": 1.0,
+      "candidate_recall": 0.6055045871559633,
+      "nodules_found": 52,
+      "nodule_recall": 0.6753246753246753
+    },
+    {
+      "target_fp_per_scan": 2.0,
+      "threshold": 0.9661091566085815,
+      "fp": 108,
+      "fp_per_scan": 2.0,
+      "candidate_recall": 0.7431192660550459,
+      "nodules_found": 59,
+      "nodule_recall": 0.7662337662337663
+    },
+    {
+      "target_fp_per_scan": 4.0,
+      "threshold": 0.8737778067588806,
+      "fp": 216,
+      "fp_per_scan": 4.0,
+      "candidate_recall": 0.7798165137614679,
+      "nodules_found": 62,
+      "nodule_recall": 0.8051948051948052
+    },
+    {
+      "target_fp_per_scan": 8.0,
+      "threshold": 0.6146600842475891,
+      "fp": 432,
+      "fp_per_scan": 8.0,
+      "candidate_recall": 0.8256880733944955,
+      "nodules_found": 65,
+      "nodule_recall": 0.8441558441558441
+    }
+  ],
+  "auc": 0.9814780451364691,
+  "protagonist": null,
+  "failure_case": null
+}

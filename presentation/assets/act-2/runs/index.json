@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "kind": "act2_run_index",
+  "updated_utc": "2026-12-12T22:43:12.652227+00:00",
+  "runs": [
+    {
+      "run_name": "2026-12-12_14.37.07_balanced_aug_s1",
+      "status": "completed",
+      "comment": "balanced_aug_s1",
+      "seed": 1,
+      "files": [
+        "run_summary.json",
+        "eval_val.json"
+      ]
+    },
+    {
+      "run_name": "2026-12-12_15.02.18_balanced_aug_nonoise_s1",
+      "status": "completed",
+      "comment": "balanced_aug_nonoise_s1",
+      "seed": 1,
+      "files": [
+        "run_summary.json",
+        "eval_val.json"
+      ]
+    },
+    {
+      "run_name": "2026-12-12_15.24.17_balanced_aug_s2",
+      "status": "completed",
+      "comment": "balanced_aug_s2",
+      "seed": 2,
+      "files": [
+        "run_summary.json",
+        "eval_val.json"
+      ]
+    },
+    {
+      "run_name": "2026-12-12_15.48.35_balanced_aug_nonoise_s2",
+      "status": "completed",
+      "comment": "balanced_aug_nonoise_s2",
+      "seed": 2,
+      "files": [
+        "run_summary.json",
+        "eval_val.json"
+      ]
+    },
+    {
+      "run_name": "2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1",
+      "status": "completed",
+      "comment": "balanced_aug_nonoise_e30_s1",
+      "seed": 1,
+      "files": [
+        "run_summary.json",
+        "eval_val.json",
+        "eval_test.json"
+      ]
+    },
+    {
+      "run_name": "2026-12-12_21.00.32_unbalanced_baseline_s1",
+      "status": "completed",
+      "comment": "unbalanced_baseline_s1",
+      "seed": 1,
+      "files": [
+        "run_summary.json",
+        "eval_val.json"
+      ]
+    },
+    {
+      "run_name": "2026-12-12_21.21.10_balanced_only_s1",
+      "status": "completed",
+      "comment": "balanced_only_s1",
+      "seed": 1,
+      "files": [
+        "run_summary.json",
+        "eval_val.json"
+      ]
+    }
+  ]
+}

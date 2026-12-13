@@ -7,7 +7,7 @@
 - **Environment-aware configuration (`pulmonary_cad.config`)**: Resolves `LUNA_DATA_DIR`, `LUNA_CACHE_DIR`, `LUNA_RUNS_DIR`, and the active candidate CSV (`CANDIDATES_CSV_FILENAME`, defaulting to `candidates_V2.csv`, overridable via `LUNA_CANDIDATES_CSV`) automatically for local workstations or Google Colab (`/content/luna16`, `/content/cache`, and `/content/drive/MyDrive/luna16_runs`).
 - **Patient-to-voxel coordinate geometry (`pulmonary_cad.data.coordinates`)**: Bidirectional transforms (`xyz2irc` and `irc2xyz`) accounting for CT scan origin, anisotropic voxel spacing, and 3D direction cosine matrices.
 - **CT volume loading & Hounsfield Unit normalization (`pulmonary_cad.data.ct`)**: Loads `.mhd`/`.raw` scans across LUNA16 `subset0`–`subset9` via SimpleITK, clips intensities to `[-1000, 1000]` HU, and extracts 3D candidate patches with boundary clamping.
-- **Persistent compressed patch caching & patient-level Dataset (`pulmonary_cad.data.cache`, `pulmonary_cad.data.datasets`, `pulmonary_cad.data.prepcache`)**: Sharded `diskcache.FanoutCache` with gzip binary compression (`GzipDisk`) in candidates-versioned cache scopes (`luna_raw_candidates__candidates_V2`), LUNA16 CSV annotation matching (`getCandidateInfoList`), patient-level series validation splitting (`_split_by_series` so all candidates from a CT scan stay in the same split), and `LunaDataset` returning `(1, 32, 48, 48)` float32 candidate tensors.
+- **Persistent compressed patch caching & patient-level Dataset (`pulmonary_cad.data.cache`, `pulmonary_cad.data.datasets`, `pulmonary_cad.data.prepcache`)**: Sharded `diskcache.FanoutCache` storing exact `int16` HU crops as gzip-compressed binary payloads (`GzipDisk`) in format- and candidates-versioned cache scopes (`luna_raw_candidates_i16__candidates_V2`), LUNA16 CSV annotation matching (`getCandidateInfoList`), a hard `subset9` held-out test guard (`HeldOutLeakError`), patient-level series validation splitting (`_split_by_series`), and `LunaDataset` returning `(1, 32, 48, 48)` float32 candidate tensors.
 - **Class-balanced sampling & training-only 3D augmentation (`pulmonary_cad.data.datasets`, `pulmonary_cad.data.augmentation`)**: Configurable negative-to-positive training interleaving (`--balance-ratio`, `--epoch-size`) with per-epoch pool reshuffling, and 3D training-only affine + intensity augmentation (`--augmented` preset with per-transform overrides `--augment-flip`, `--augment-offset`, `--augment-scale`, `--augment-rotate`, `--augment-noise`).
 - **Candidate visualization (`pulmonary_cad.visualization.slices`)**: `findPositiveSamples` and `showCandidate` for inspecting orthogonal full-CT views alongside zoomed axial nodule slices.
 - **3D CNN nodule classifier (`pulmonary_cad.models`)**: `Conv3dBlock` and `NoduleClassifier3D` featuring 3D batch-normalized input conditioning, four downsampling stages, dynamic flattened head sizing from `input_shape`, Kaiming normal weight initialization with zero biases, and `(logits, probabilities)` outputs.
@@ -20,7 +20,7 @@
 The pipeline uses LUNA16's **`candidates_V2.csv`** by default (`754,975` rows, `1,557` positive candidates / `0.2062%`, across `888` CT scans), paired with `annotations.csv` (`1,186` annotated nodules across `601` scans; diameter `3.2534`–`32.2700 mm`, median `6.4336 mm`).
 
 - **Why V2 over V1 (`candidates.csv`)**: The [LUNA16 data page](https://luna16.grand-challenge.org/Data/) recommends `candidates_V2.csv` because its candidate set detects **`1,166` of `1,186`** annotated nodules (`~98.3%`), whereas the original V1 `candidates.csv` (`551,065` rows, `1,351` positives) detects **`1,120` of `1,186`** (`~94.4%`).
-- **Switching versions**: Change `CANDIDATES_CSV_FILENAME` in `src/pulmonary_cad/config.py` (one-line switch) or set `LUNA_CANDIDATES_CSV=candidates.csv` in the environment. Both the in-memory `lru_cache` key and the on-disk `FanoutCache` scope directory (`luna_raw_candidates__candidates_V2` vs `luna_raw_candidates__candidates`) incorporate the candidates filename so stale V1 caches are never served for V2.
+- **Switching versions**: Change `CANDIDATES_CSV_FILENAME` in `src/pulmonary_cad/config.py` (one-line switch) or set `LUNA_CANDIDATES_CSV=candidates.csv` in the environment. Both the in-memory `lru_cache` key and the on-disk `FanoutCache` scope directory (`luna_raw_candidates_i16__candidates_V2` vs `luna_raw_candidates_i16__candidates`) incorporate the format and candidates filename so legacy float32 or V1 caches are never served for V2.
 
 ## Architecture Roadmap
 
@@ -53,25 +53,42 @@ pulmonary-nodule-cad/
 │       │   ├── __init__.py
 │       │   ├── classifier.py
 │       │   ├── config.py
-│       │   └── metrics.py
+│       │   ├── evaluation.py
+│       │   ├── metrics.py
+│       │   └── run_summary.py
 │       ├── utils/
 │       │   ├── __init__.py
-│       │   └── logging.py
+│       │   ├── logging.py
+│       │   └── provenance.py
 │       └── visualization/
 │           ├── __init__.py
 │           └── slices.py
+├── scripts/
+│   ├── benchmark_cache.py
+│   ├── collect_run_summaries.py
+│   ├── estimate_cache_budget.py
+│   ├── evaluate_classifier.py
+│   └── export_story_assets.py
 ├── notebooks/
 │   ├── 01_data_exploration.ipynb
 │   ├── 02_train_classifier.ipynb
+│   └── 04_train_subsets_0_5.ipynb
 │   ├── 03_segmentation_masks.ipynb
 │   └── 04_train_segmentation.ipynb
 ├── tests/
 │   ├── test_augmentation.py
 │   ├── test_balanced_sampling.py
+│   ├── test_budget_and_collect.py
 │   ├── test_candidates_v2.py
 │   ├── test_checkpoints_and_tb.py
 │   ├── test_classifier_model.py
 │   ├── test_coordinates.py
+│   ├── test_evaluation.py
+│   ├── test_export_story_assets.py
+│   ├── test_heldout_guard.py
+│   ├── test_int16_cache.py
+│   ├── test_metrics.py
+│   ├── test_run_summary.py
 │   ├── test_masks.py
 │   ├── test_metrics.py
 │   ├── test_seg_datasets.py
@@ -139,9 +156,21 @@ python -m pulmonary_cad.training.classifier \
 
 Override individual transforms on top of `--augmented` (or enable a single transform without `--augmented`) using `--augment-flip`, `--augment-offset`, `--augment-scale`, `--augment-rotate`, and `--augment-noise` (for example, `--augmented --augment-noise 0.0`).
 
+### Act II: Subsets 0–5 Training & Held-Out `subset9` Evaluation
+
+The pre-registered Act II training protocol (documented in [presentation/STORY.md](presentation/STORY.md)) scales training to LUNA16 `subset0`–`subset5` while strictly holding out `subset9` (which contains the Act I protagonist scan) as a one-time final test set:
+
+- **Held-out guard**: `LunaDataset` rejects any `subset9` series in training, validation, or cache-warming datasets (`HeldOutLeakError`). `subset9` may only be loaded via `LunaDataset(heldout_test=True)` during `--final-test`.
+- **Compressed `int16` cache scope**: Candidate crops are stored losslessly as gzip-compressed `int16` HU bytes in `luna_raw_candidates_i16__candidates_V2` and decoded back to `float32` on load, keeping legacy float32 caches isolated.
+- **Pre-staging disk budget**: Check V2 candidate counts and `/content` disk headroom before unzipping with `python scripts/estimate_cache_budget.py --subsets 0 1 2 3 4 5 --free-path /content`.
+- **Reproducible runs & summaries**: Pass `--seed <N>` to `pulmonary_cad.training.classifier`; each run writes `run_summary.json` next to `checkpoints/`.
+- **Validation & one-time final test**: Run `python scripts/evaluate_classifier.py --checkpoint <run>/checkpoints/best.pt --split val` to compute per-nodule recall (with V2 ceiling), FROC points (`0.5/1/2/4/8` FP/scan), and the validation-chosen `<= 4` FP/scan threshold. Evaluate the single winning checkpoint once on `subset9` with `--split test --final-test --threshold-from <run>/eval_val.json`.
+- **Collect deck JSONs**: Export recorded JSON summaries (excluding `.pt` checkpoints and TensorBoard logs) into `presentation/assets/act-2/runs/` with `python scripts/collect_run_summaries.py --runs-root <group_dir>`.
+
 ## Google Colab Setup
 
 1. Open [notebooks/01_data_exploration.ipynb](notebooks/01_data_exploration.ipynb) to stage LUNA16 subsets from Google Drive onto Colab's local SSD (`/content/luna16`), index candidates, and inspect orthogonal CT slices.
 2. Open [notebooks/02_train_classifier.ipynb](notebooks/02_train_classifier.ipynb) to stage configurable subsets, warm the local SSD cache, run balanced + augmented smoke tests or CLI ablation presets, verify checkpoint reload parity, and inspect TensorBoard scalars, PR curves, and probability histograms.
+3. Open [notebooks/04_train_subsets_0_5.ipynb](notebooks/04_train_subsets_0_5.ipynb) for the full Act II `subset0`–`subset5` workflow: disk-budget gating, per-subset `int16` cache warming, seeded noise-ablation runs, validation FROC evaluation, summary collection, and the one-time `subset9` final test.
 3. Open [notebooks/03_segmentation_masks.ipynb](notebooks/03_segmentation_masks.ipynb) to build nodule masks for `subset0`, overlay them on CT slices, and check every annotated scan.
 4. Open [notebooks/04_train_segmentation.ipynb](notebooks/04_train_segmentation.ipynb) to build the train/validation segmentation datasets for `subset0` and look at nodule and random samples; the U-Net and its training are added here in later steps.

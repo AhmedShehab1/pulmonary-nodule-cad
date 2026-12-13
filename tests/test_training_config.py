@@ -106,6 +106,7 @@ def test_training_config_defaults_and_runs_dir_resolution(tmp_path, monkeypatch)
     assert default_cfg.enable_tensorboard is True
     assert default_cfg.save_checkpoints is True
     assert default_cfg.checkpoint_metric == "f1"
+    assert default_cfg.seed is None
 
     boundary_cfg = TrainingConfig(momentum=0.0, val_stride=0)
     assert boundary_cfg.momentum == 0.0
@@ -258,6 +259,7 @@ def test_training_cli_help_exits_cleanly(capsys):
         "--checkpoints",
         "--no-checkpoints",
         "--checkpoint-metric",
+        "--seed",
     ):
         assert flag in captured.out
 
@@ -436,7 +438,11 @@ def test_module_cli_invocation_logs_under_package_logger(tmp_path):
     assert "Initialized NoduleClassifierTrainer" in combined
     assert "E1 trn" in combined
     assert "E1 val" in combined
-    assert not runs_dir.exists()
+    summaries = list(runs_dir.glob("classifier/*_mod_smoke/run_summary.json"))
+    assert len(summaries) == 1
+    run_dir = summaries[0].parent
+    assert not (run_dir / "tb").exists()
+    assert not (run_dir / "checkpoints").exists()
 
 
 def test_cli_wrapper_returns_zero_exit_code(
