@@ -22,6 +22,18 @@ npm run build:act-2
 
 Outputs `act-2-verdict/dist/act-2.html` (gitignored, `< 8 MB`, zero CDN calls, zero `series_uid` strings, embedded WebP fallback images and `.woff2` fonts).
 
+### Regenerating fallback images
+
+The static WebGL-off fallbacks (`fallback/beat-NN.png`) are canvas-only 1920×1080 frames, captured with reduced motion and with the toast, text scrim and footnote hidden:
+
+```bash
+npm run build:act-2
+node scripts/capture_act_frames.mjs --html act-2-verdict/dist/act-2.html --out act-2-verdict/fallback --mode fallback
+npm run build:act-2   # re-embed the new fallbacks
+```
+
+`--mode review` keeps the text overlay (toast still hidden) for before/after review screenshots; `--no-webgl` checks the static fallback path.
+
 ## Controls
 
 | Input | Action |
