@@ -28,6 +28,24 @@ from pulmonary_cad.data.datasets import (
     get_raw_cache_scope,
     summarize_candidates,
 )
+from pulmonary_cad.data.masks import (
+    AnnotationTuple,
+    addSphere,
+    buildNoduleMask,
+    getAnnotationsByUid,
+    getCtMask,
+)
+from pulmonary_cad.data.seg_datasets import (
+    LunaSegmentationDataset,
+    SegSampleTuple,
+    SeriesSegInfo,
+    cropSample,
+    extractSegChunk,
+    getCtSegChunk,
+    getSegSeriesList,
+    getSeriesSegInfo,
+    getWindowSliceIndices,
+)
 
 if TYPE_CHECKING:
     from pulmonary_cad.data.prepcache import warm_candidate_cache
@@ -59,6 +77,20 @@ __all__ = [
     "getCtRawCandidate",
     "LunaDataset",
     "summarize_candidates",
+    "AnnotationTuple",
+    "addSphere",
+    "buildNoduleMask",
+    "getAnnotationsByUid",
+    "getCtMask",
+    "LunaSegmentationDataset",
+    "SegSampleTuple",
+    "SeriesSegInfo",
+    "cropSample",
+    "extractSegChunk",
+    "getCtSegChunk",
+    "getSegSeriesList",
+    "getSeriesSegInfo",
+    "getWindowSliceIndices",
     "warm_candidate_cache",
 ]
 

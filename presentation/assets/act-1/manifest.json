@@ -81,6 +81,12 @@
       "positives": 9,
       "negatives": 504,
       "exported_negatives": 504
+    },
+    "scan_annotation_mapping": {
+      "annotations_count": 9,
+      "matched_annotations_count": 9,
+      "unmatched_positives_count": 0,
+      "max_positives_per_annotation": 1
     }
   },
   "act2_failure_case": null,
