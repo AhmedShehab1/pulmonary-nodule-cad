@@ -62,6 +62,16 @@ function createAct2Scenes(scene, loaded) {
   };
 }
 
+/**
+ * `?debug` exposes the stage (scene + camera) so layout tests can project 3D
+ * labels to screen space. Off by default; nothing else reads it.
+ */
+function exposeDebugStage(stage) {
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    window.__ACT2_STAGE__ = stage;
+  }
+}
+
 function startWebGLPresentation({
   stage,
   beats,
@@ -114,6 +124,7 @@ function startWebGLPresentation({
 
   timeline.goToBeat(initialBeatIndex);
   requestAnimationFrame(render);
+  exposeDebugStage(stage);
   return timeline;
 }
 
