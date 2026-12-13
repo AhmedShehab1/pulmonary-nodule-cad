@@ -27,22 +27,31 @@ const KEPT_UNICODE_SUBSETS = new Set(['latin', 'latin-ext', 'greek']);
 const WEBP_QUALITY = '82';
 const MAX_SINGLE_FILE_BYTES = 8_000_000;
 const RAW_VOLUME_FILE_PATTERN = /\.(mhd|raw|zraw)$/i;
+const DICOM_UID_PATTERN = /1\.3\.6\.1\.4\.1\.\d+/;
 const IMAGE_MIME_BY_EXT = Object.freeze({
   '.png': 'image/png',
   '.webp': 'image/webp',
 });
 
+function resolveActNumber(actDir) {
+  const match = path.basename(actDir).match(/^act-(\d+)/i);
+  return match ? match[1] : null;
+}
+
 function parseArgs(argv) {
-  const options = { actDir: DEFAULT_ACT_DIR, outFile: DEFAULT_OUT_FILE };
+  let actDir = DEFAULT_ACT_DIR;
+  let outFile = null;
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
     if (arg === '--act' && argv[index + 1]) {
-      options.actDir = argv[++index];
+      actDir = argv[++index];
     } else if (arg === '--out' && argv[index + 1]) {
-      options.outFile = argv[++index];
+      outFile = argv[++index];
     }
   }
-  return options;
+  const actNum = resolveActNumber(actDir);
+  const resolvedOut = outFile || (actNum ? `${actDir}/dist/act-${actNum}.html` : DEFAULT_OUT_FILE);
+  return { actDir, outFile: resolvedOut };
 }
 
 function createThreeAddonsPlugin(repoRoot) {
@@ -164,11 +173,94 @@ function embedFallbackImages(actAbsDir) {
 }
 
 function resolveActAssetsDir(actDir, repoRoot) {
-  const match = path.basename(actDir).match(/^act-(\d+)/i);
-  if (!match) {
-    return null;
+  const actNum = resolveActNumber(actDir);
+  return actNum ? path.join(repoRoot, 'presentation', 'assets', `act-${actNum}`) : null;
+}
+
+function loadAct2RunsMap(runsDir, runsIndex) {
+  const runs = {};
+  for (const entry of runsIndex.runs || []) {
+    const runDir = path.join(runsDir, entry.run_name);
+    runs[entry.run_name] = {
+      run_summary: readOptionalJson(path.join(runDir, 'run_summary.json')),
+      eval_val: readOptionalJson(path.join(runDir, 'eval_val.json')),
+      eval_test: readOptionalJson(path.join(runDir, 'eval_test.json')),
+    };
   }
-  return path.join(repoRoot, 'presentation', 'assets', `act-${match[1]}`);
+  return runs;
+}
+
+function loadAct2CurvesMap(curvesDir, curvesIndex) {
+  const curves = {};
+  if (!curvesIndex) {
+    return curves;
+  }
+  for (const entry of curvesIndex.runs || []) {
+    curves[entry.run_name] = readOptionalJson(path.join(curvesDir, entry.file));
+  }
+  return curves;
+}
+
+function embedAct2Assets(assetsDir) {
+  const runsDir = path.join(assetsDir, 'runs');
+  const curvesDir = path.join(assetsDir, 'curves');
+  const cropsDir = path.join(assetsDir, 'crops');
+  const runsIndex = readOptionalJson(path.join(runsDir, 'index.json'));
+  const cropsMeta = readOptionalJson(path.join(cropsDir, 'act2_crops.json'));
+  if (!runsIndex || !cropsMeta) {
+    return { scriptSnippet: '', count: 0, payloadBytes: 0 };
+  }
+
+  const curvesIndex = readOptionalJson(path.join(curvesDir, 'index.json'));
+  const runs = loadAct2RunsMap(runsDir, runsIndex);
+  const curves = loadAct2CurvesMap(curvesDir, curvesIndex);
+  const cropImages = {
+    protagAtlas: encodeImageDataUri(path.join(cropsDir, cropsMeta.protagonist.atlas_file)),
+    protagCenter: encodeImageDataUri(path.join(cropsDir, cropsMeta.protagonist.center_file)),
+    failureAtlas: encodeImageDataUri(path.join(cropsDir, cropsMeta.failure_case.atlas_file)),
+    failureCenter: encodeImageDataUri(path.join(cropsDir, cropsMeta.failure_case.center_file)),
+  };
+
+  const payload = { runsIndex, runs, curvesIndex, curves, cropsMeta, cropImages };
+  const scriptSnippet = `window.__EMBEDDED_ACT2_ASSETS__=${JSON.stringify(payload)};`;
+  const count =
+    Object.keys(runs).length +
+    Object.keys(curves).length +
+    Object.values(cropImages).filter((uri) => typeof uri === 'string').length;
+  return {
+    scriptSnippet,
+    count,
+    payloadBytes: Buffer.byteLength(scriptSnippet, 'utf8'),
+  };
+}
+
+function extractManifestUids(manifest) {
+  if (!manifest) {
+    return [];
+  }
+  return [manifest.protagonist?.series_uid, manifest.failure_case?.series_uid]
+    .filter(Boolean)
+    .map(String);
+}
+
+function collectKnownSeriesUids(repoRoot) {
+  const manifestPaths = [
+    path.join(repoRoot, 'presentation', 'assets', 'act-1', 'manifest.json'),
+    path.join(repoRoot, 'presentation', 'assets', 'act-2', 'crops', 'manifest.json'),
+  ];
+  const uids = manifestPaths.flatMap((filePath) => extractManifestUids(readOptionalJson(filePath)));
+  return [...new Set(uids)];
+}
+
+function assertNoSeriesUidLeak(htmlText, repoRoot) {
+  for (const uid of collectKnownSeriesUids(repoRoot)) {
+    if (htmlText.includes(uid)) {
+      throw new Error('Refusing to emit single-file HTML containing a raw series_uid.');
+    }
+  }
+  if (DICOM_UID_PATTERN.test(htmlText)) {
+    throw new Error('Refusing to emit single-file HTML containing a DICOM UID pattern.');
+  }
 }
 
 function sanitizeManifestForEmbed(manifest) {
@@ -211,9 +303,16 @@ function readOptionalJson(filePath) {
 }
 
 function embedStoryAssets(actDir, repoRoot) {
+  const actNum = resolveActNumber(actDir);
   const assetsDir = resolveActAssetsDir(actDir, repoRoot);
-  const manifestPath = assetsDir ? path.join(assetsDir, 'manifest.json') : null;
-  if (!manifestPath || !fs.existsSync(manifestPath)) {
+  if (!assetsDir) {
+    return { scriptSnippet: '', count: 0, payloadBytes: 0 };
+  }
+  if (actNum === '2') {
+    return embedAct2Assets(assetsDir);
+  }
+  const manifestPath = path.join(assetsDir, 'manifest.json');
+  if (!fs.existsSync(manifestPath)) {
     return { scriptSnippet: '', count: 0, payloadBytes: 0 };
   }
 
@@ -305,6 +404,8 @@ async function main() {
     storyAssetsSnippet: embeddedStoryAssets.scriptSnippet,
     bundledJs,
   });
+
+  assertNoSeriesUidLeak(singleFileHtml, REPO_ROOT);
 
   const sizeBytes = Buffer.byteLength(singleFileHtml, 'utf8');
   if (sizeBytes >= MAX_SINGLE_FILE_BYTES) {

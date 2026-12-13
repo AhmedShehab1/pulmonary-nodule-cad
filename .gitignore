@@ -34,6 +34,7 @@ subset*.zip
 # Node dev build tooling & offline presentation bundles
 node_modules/
 act-1-data-refinery/dist/
+act-2-verdict/dist/
 
 # OS and environment files
 .DS_Store

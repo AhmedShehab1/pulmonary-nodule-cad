@@ -4,7 +4,9 @@
   "type": "module",
   "description": "Dev-only build tooling for offline single-file presentation HTML bundles.",
   "scripts": {
-    "build:act-1": "node scripts/build_single_file"
+    "build:act-1": "node scripts/build_single_file",
+    "build:act-2": "node scripts/build_single_file --act act-2-verdict --out act-2-verdict/dist/act-2.html",
+    "test:act-2": "node --test scripts/test_act2_provenance.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
