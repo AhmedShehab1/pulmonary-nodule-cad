@@ -75,6 +75,25 @@ Every exported real asset must have an entry in the act's `manifest.json` before
 
 Recorded JSON summaries and evaluation reports for Act II classifier runs (`run_summary.json`, `eval_val.json`, `eval_test.json`, and `index.json`) are collected exclusively by `scripts/collect_run_summaries.py`. See `presentation/assets/act-2/runs/README.md` for schema and de-identification rules. Checkpoints (`.pt`) and TensorBoard event files stay on Drive/local `runs/` and are never copied here.
 
+## Act II Training Curves (`presentation/assets/act-2/curves/`)
+
+Compact per-epoch train/validation TensorBoard scalar curves (`loss/all`, `correct/pos`, `correct/neg`, `pr/recall`, `pr/precision`) exported from Drive TensorBoard event files by `scripts/export_tb_curves.py` into `<runs_root>/_deck_export/curves/` (`index.json` + one `<run_name>.json` per run) and copied here for the Act II deck.
+
+## Act II Real-Image Crops (`presentation/assets/act-2/crops/`)
+
+Generated deterministically from locked `eval_test.json`, `presentation/assets/act-1/manifest.json`, and selective zip extraction of only the two target scans from `subset9.zip` by `scripts/export_act2_assets.py`:
+
+| File | Beat | Loaded by Deck | Description |
+| --- | --- | --- | --- |
+| `beat07_protagonist_crop_atlas.png` | 07 | Yes | `384×48` 8-bit grayscale lossless PNG horizontal strip (`8 × 48×48` tiles) of the Act I protagonist nodule windowed to `[-1000, +1000]` HU. |
+| `beat07_protagonist_crop_center.png` | 07 | Yes | `48×48` 8-bit grayscale lossless PNG of the protagonist center axial slice (`depth=16`) windowed to `[-1000, +1000]` HU. |
+| `beat07_protagonist_crop.npy` | 07 | No (reference only) | Exact `(1, 32, 48, 48)` float32 patch from `getCtRawCandidate`. |
+| `beat08_failure_crop_atlas.png` | 08 | Yes | `384×48` 8-bit grayscale lossless PNG horizontal strip of the pre-registered failure-case nodule (`subset9` scan ordinal `84`) windowed to `[-1000, +1000]` HU. |
+| `beat08_failure_crop_center.png` | 08 | Yes | `48×48` 8-bit grayscale lossless PNG of the failure-case center axial slice (`depth=16`) windowed to `[-1000, +1000]` HU. |
+| `beat08_failure_crop.npy` | 08 | No (reference only) | Exact `(1, 32, 48, 48)` float32 patch from `getCtRawCandidate`. |
+| `act2_crops.json` | 07–08 | Yes | De-identified scores, threshold, verdicts, diameters, and voxel geometry for both crops. Contains **no** `series_uid`. |
+| `manifest.json` | All | Metadata only (sanitized in bundle) | Complete provenance manifest following the Act I schema (`series_uid` kept strictly in `manifest.json`). |
+
 ## Rules
 - Never edit exported evidence images manually (no hand-drawn annotations, recoloring, or cropping outside the generating script/notebook).
 - Keep `series_uid` strictly in `manifest.json` — never render `series_uid` on screen or embed it into `beat02_candidates.json` or the offline single-file HTML bundle.

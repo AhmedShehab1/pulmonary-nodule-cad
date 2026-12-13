@@ -71,6 +71,45 @@ Every public deck cut must include a credits/disclaimer line or slide citing:
 
 ---
 
+## Final test (locked)
+
+- **Date**: `2026-12-12` (`2026-12-12T22:43:06.594050+00:00` UTC; `eval_test.json → created_utc`).
+- **Selected run & checkpoint**: `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1`, checkpoint `checkpoints/best.pt` (epoch `21`, SHA-256 `376e81b5c16bf7a73294afca3e5738bf74da8d2a73949f1a5d09c403fb522619`, git commit `51c8a7b37a4ecabc2e8c34f11a3f6f07c983841f`, `final_test: true`).
+- **Pre-registered ranking rule as applied (`STORY.md` §7)**: All 7 completed runs in `act2_subsets0-5` were ranked on the `54`-scan validation split (`77` annotated nodules, V2 ceiling `75`, `109` positive / `46,128` negative candidates) by `(-val_nodule_recall, -val_candidate_recall, val_fp_per_scan, run_name)` at each run's `≤ 4` FP/scan threshold (every value from `presentation/assets/act-2/runs/<run>/eval_val.json`):
+
+| Rank | Run | Val Nodules (Ceil 75) | Val Cand. Recall | Val FP/scan | Chosen Threshold |
+| --- | --- | --- | --- | --- | --- |
+| **1 (selected)** | `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1` | **65/77** (0.8442; 86.7% ceil) | **0.8624** (94/109) | 4.00 | `0.8744633793830872` |
+| 2 | `2026-12-12_15.02.18_balanced_aug_nonoise_s1` | 64/77 (0.8312; 85.3% ceil) | 0.8349 (91/109) | 4.00 | `0.9497148394584656` |
+| 3 | `2026-12-12_15.48.35_balanced_aug_nonoise_s2` | 64/77 (0.8312; 85.3% ceil) | 0.8349 (91/109) | 4.00 | `0.9006050229072571` |
+| 4 | `2026-12-12_15.24.17_balanced_aug_s2` | 62/77 (0.8052; 82.7% ceil) | 0.7798 (85/109) | 4.00 | `0.8737778067588806` |
+| 5 | `2026-12-12_14.37.07_balanced_aug_s1` | 60/77 (0.7792; 80.0% ceil) | 0.8073 (88/109) | 4.00 | `0.9136270880699158` |
+| 6 | `2026-12-12_21.21.10_balanced_only_s1` | 48/77 (0.6234; 64.0% ceil) | 0.5688 (62/109) | 4.00 | `0.019394593313336372` |
+| 7 | `2026-12-12_21.00.32_unbalanced_baseline_s1` | 0/77 (0.0000; 0.0% ceil) | 0.0000 (0/109) | 4.00 | `0.001832319307141006` |
+
+- **Threshold and source**: `0.8744633793830872`, taken unchanged from `presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_val.json → chosen_threshold.value` (`eval_test.json → chosen_threshold.source: "validation:eval_val.json"`, lowest validation threshold keeping `FP ≤ floor(4 × 54) = 216`).
+- **Held-out test split (`subset9`)**: `88` scans, `75,924` V2 candidates (`144` positives, `75,780` negatives), `105` annotated nodules (`101` within V2 candidate-list ceiling; `eval_test.json → data`, `at_chosen_threshold.nodules`).
+- **Headline results at validation-fixed threshold (`0.8744633793830872`)** (`presentation/assets/act-2/runs/2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json`):
+  - **Per-nodule recall**: **`96 / 105`** (`91.4%` overall; V2 ceiling **`101`**, **`95.0%`** within ceiling, exact `0.9505`; `at_chosen_threshold.nodules`).
+  - **False positives per scan**: **`4.18` FP/scan** (`368 / 88 = 4.1818`; `at_chosen_threshold.fp_per_scan`, `confusion.fp`).
+  - **Candidate-level metrics**: recall **`0.944`** (`136 / 144`, `TP=136, FN=8, FP=368, TN=75,412`), precision **`0.270`** (`0.2698`), F1 **`0.420`** (`0.4198`), ROC-AUC **`0.9982`** (`at_chosen_threshold`, `auc`).
+- **Held-out test FROC points** (`eval_test.json → froc`):
+  - *Threshold note*: Test FROC points use thresholds read from the test score curve to hit each exact target FP/scan budget (`floor(target × 88)`), whereas the headline results above use the single validation-fixed threshold (`0.8744633793830872`) unchanged.
+
+| Target FP/scan | Test-Curve Threshold | FP (`88` scans) | Candidate Recall (`144` pos) | Nodules Found (`105` total, ceil `101`) | Nodule Recall |
+| --- | --- | --- | --- | --- | --- |
+| `0.5` | `0.999209` | `44` | `0.688` (`0.6875`) | `68 / 105` | `0.648` (`0.6476`) |
+| `1.0` | `0.996404` | `88` | `0.757` (`0.7569`) | `74 / 105` | `0.705` (`0.7048`) |
+| `2.0` | `0.973691` | `176` | `0.861` (`0.8611`) | `86 / 105` | `0.819` (`0.8190`) |
+| `4.0` | `0.890431` | `352` | `0.924` (`0.9236`) | `93 / 105` | `0.886` (`0.8857`) |
+| `8.0` | `0.607684` | `704` | `0.972` (`0.9722`) | `99 / 105` | `0.943` (`0.9429`) |
+
+- **Protagonist verdict** (`eval_test.json → protagonist`; no `series_uid` displayed): Act I protagonist nodule (`6.39 mm` diameter, `6.3920 mm`) is **found** (`found: true`) with max score **`0.949`** (`0.948962 > 0.874463`). Across the protagonist scan (`513` candidates, `9` positives), all `9/9` annotated nodules are found with `8` false positives at the validation-fixed threshold.
+- **Failure case** (`eval_test.json → failure_case`, pre-registered rule §9; no `series_uid` displayed): **Missed `5.0 mm` nodule** (`4.9978 mm` diameter, `kind: "false_negative"`, `selection_rule: "largest_missed_nodule_within_v2_ceiling"`), `subset9` scan ordinal `84`, center `[97.23149359, -114.9186955, -134.8731105]` mm, `1` matched positive V2 candidate, max score **`0.327`** (`0.326835` vs threshold `0.874463`) — the largest missed nodule within the V2 ceiling.
+- **Post-test rule**: `subset9` has been evaluated **once** and is **locked** (never re-run the test or change the selected checkpoint or threshold). **Any later change is reported as post-test.**
+
+---
+
 ## Beat Tables
 
 ### Act I — The Data Refinery (`act-1-data-refinery/`)
@@ -89,18 +128,44 @@ Every public deck cut must include a credits/disclaimer line or slide citing:
 
 > *Note on Beat 07*: The recorded latency numbers above were measured on the pre-Act II float32 pickle cache (`luna_raw_candidates__candidates_V2`). Act II switches to the compressed `int16` HU cache scope (`luna_raw_candidates_i16__candidates_V2`); re-run `scripts/benchmark_cache.py` before re-verifying Beat 07.
 
-### Act II — Nodule Classification *(Owner: TBD)*
+### Act II — Nodule Classification *(subsets 0–5 trained; `subset9` final test locked)*
 
-All placeholders below use `⟦runs/<RUN>/<file>.json → <json.path>⟧`, where `runs/` refers to `presentation/assets/act-2/runs/` and `<RUN>` is filled in only from recorded run JSONs after training.
+All recorded paths below are under `presentation/assets/act-2/runs/`. Unless noted otherwise, per-nodule counts are evaluated on the `54`-scan validation split (`77` annotated nodules, V2 candidate-list ceiling `75`, `109` positive candidates) at each run's `≤ 4` FP/scan validation threshold, or on the locked `88`-scan `subset9` test split (`105` annotated nodules, V2 ceiling `101`, `144` positive candidates) at the validation-fixed threshold (`0.874463`).
 
 | ID | One-Sentence Message | Evidence Source | Status |
 | --- | --- | --- | --- |
-| 01 | **The accuracy trap**: an unbalanced classifier scores ⟦runs/<UNBALANCED>/run_summary.json → best.val.accuracy_trap_context.accuracy_pct⟧% accuracy while finding ⟦runs/<UNBALANCED>/run_summary.json → best.val.tp⟧ of ⟦runs/<UNBALANCED>/run_summary.json → best.val.positives⟧ positive validation candidates. | `presentation/assets/act-2/runs/<UNBALANCED>/run_summary.json` — needs a recorded run JSON; the earlier `subset0` runs predate `run_summary.json` (decision pending: re-run on subsets 0–5 or backfill). | Draft |
-| 02 | **Balance alone memorizes**: 1:1 class balancing drives training recall to ⟦runs/<BALANCED_ONLY>/run_summary.json → epochs[-1].train.recall⟧ while validation recall collapses to ⟦runs/<BALANCED_ONLY>/run_summary.json → best.val.tp⟧ / ⟦runs/<BALANCED_ONLY>/run_summary.json → best.val.positives⟧. | `presentation/assets/act-2/runs/<BALANCED_ONLY>/run_summary.json` — needs a recorded run JSON; the earlier `subset0` runs predate `run_summary.json` (decision pending: re-run on subsets 0–5 or backfill). | Draft |
-| 03 | **Augmentation generalizes**: adding 3D augmentation raises validation per-nodule recall to ⟦runs/<A_S1>/eval_val.json → at_chosen_threshold.nodules.found⟧ / ⟦runs/<A_S1>/eval_val.json → at_chosen_threshold.nodules.total⟧ (V2 candidate-list ceiling ⟦runs/<A_S1>/eval_val.json → at_chosen_threshold.nodules.v2_ceiling⟧). | `presentation/assets/act-2/runs/<A_S1>/eval_val.json` (and noise-ablation comparison vs `<B_S1>` under the pre-registered conclusiveness rule). | Draft |
-| 04 | **The honest price**: operating at the validation-chosen threshold costs ⟦runs/<A_S1>/eval_val.json → at_chosen_threshold.fp_per_scan⟧ false positives per scan across the FROC curve ⟦runs/<A_S1>/eval_val.json → froc⟧. | `presentation/assets/act-2/runs/<A_S1>/eval_val.json` (`at_chosen_threshold.fp_per_scan`, `froc` at 0.5/1/2/4/8 FP/scan). | Draft |
-| 05 | **The protagonist's verdict on the held-out test set**: on `subset9`, the Act I protagonist nodule verdict is ⟦runs/<SELECTED>/eval_test.json → protagonist.act1_nodule.found⟧ (max score ⟦runs/<SELECTED>/eval_test.json → protagonist.act1_nodule.max_score⟧), alongside overall test nodule recall ⟦runs/<SELECTED>/eval_test.json → at_chosen_threshold.nodules⟧ (no `series_uid` shown). | `presentation/assets/act-2/runs/<SELECTED>/eval_test.json` (`protagonist`, `at_chosen_threshold.nodules`, single `--final-test` pass). | Draft |
-| 06 | **One pre-registered failure case**: the largest missed held-out test nodule within the V2 ceiling (or highest-scoring test false positive if none missed) is ⟦runs/<SELECTED>/eval_test.json → failure_case⟧. | `presentation/assets/act-2/runs/<SELECTED>/eval_test.json` (`failure_case`, selected by pre-registered rule §9; no `series_uid`). | Draft |
+| 01 | **The accuracy trap**: an unbalanced classifier scores `99.76%` validation accuracy (at `t = 0.5`) while finding `0/77` validation nodules (V2 ceiling `75`; `0/109` positive candidates — still `0/77` at `4.00` FP/scan, `99.30%` accuracy). | `2026-12-12_21.00.32_unbalanced_baseline_s1/run_summary.json` (`best.val.accuracy_trap_context.accuracy_pct = 99.7643`, `best.val.tp = 0/109`); `2026-12-12_21.00.32_unbalanced_baseline_s1/eval_val.json` (`at_threshold_0_5`, `at_chosen_threshold`) | Verified |
+| 02 | **Balance alone**: 1:1 class balancing breaks the zero-recall trap and finds `48/77` validation nodules (`62.3%` overall, `64.0%` within V2 ceiling `75`; candidate recall `0.569` at `4.00` FP/scan), while memorizing training crops (`99.93%` train recall by epoch 10) and missing 27 in-ceiling nodules. | `2026-12-12_21.21.10_balanced_only_s1/eval_val.json` (`at_chosen_threshold.nodules = 48/77`, `v2_ceiling = 75`, `candidate_recall = 0.5688`, `fp_per_scan = 4.0`); `2026-12-12_21.21.10_balanced_only_s1/run_summary.json` (`best.epoch = 9`, `epochs[-1].train.recall = 0.9993`) | Verified |
+| 03 | **Augmentation**: adding 3D augmentation without Gaussian noise lifts validation recall to `64/77` nodules (`83.1%` overall, `85.3%` within V2 ceiling `75`; candidate recall `0.835`) on both seeds (`s1` and `s2`), versus `60/77` (`s1`) and `62/77` (`s2`) with `25.0` HU noise. | `2026-12-12_15.02.18_balanced_aug_nonoise_s1/eval_val.json` (`64/77`, `0.8349`); `2026-12-12_15.48.35_balanced_aug_nonoise_s2/eval_val.json` (`64/77`, `0.8349`); `2026-12-12_14.37.07_balanced_aug_s1/eval_val.json` (`60/77`, `0.8073`); `2026-12-12_15.24.17_balanced_aug_s2/eval_val.json` (`62/77`, `0.7798`) | Verified |
+| 04 | **Small data misled us**: in an earlier `subset0` pilot (author notes only, without a recorded JSON), Gaussian noise looked better by 1 positive out of 17; on subsets 0–5 (`77` nodules, `109` positives), both seeds favor no noise (`64/77` & `64/77` vs `60/77` & `62/77`; candidate recall `0.835` & `0.835` vs `0.807` & `0.780`), exceeding both configs' seed-to-seed spread (§8). | Earlier `subset0` pilot: author notes only (no recorded JSON). Subsets 0–5: `2026-12-12_15.02.18_balanced_aug_nonoise_s1/eval_val.json`, `2026-12-12_15.48.35_balanced_aug_nonoise_s2/eval_val.json`, `2026-12-12_14.37.07_balanced_aug_s1/eval_val.json`, `2026-12-12_15.24.17_balanced_aug_s2/eval_val.json` | Verified (subsets 0–5 JSONs; `subset0` pilot unrecorded) |
+| 05 | **Longer training plateaus**: extending no-noise training to `30` epochs peaks at epoch `21` (`best.val.f1 = 0.2927`, `auc = 0.9929`) and reaches `65/77` validation nodules (`84.4%` overall, `86.7%` within V2 ceiling `75`; candidate recall `0.862` at `4.00` FP/scan) — only `+1` nodule over 15 epochs. | `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/run_summary.json` (`config.epochs = 30`, `best.epoch = 21`, `best.val`); `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_val.json` (`at_chosen_threshold`) | Verified |
+| 06 | **The honest cost**: catching most nodules costs false alarms per scan — `4.00` FP/scan (`216` FP, precision `0.303`) on validation (`65/77`) and `4.18` FP/scan (`368` FP, precision `0.270`) on `subset9` (`96/105`) at fixed `t = 0.874463`, with the full validation and test FROC trade-off below. | `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_val.json` (`at_chosen_threshold`, `froc`); `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json` (`at_chosen_threshold`, `froc`) | Verified |
+| 07 | **Held-out verdict**: on locked `subset9` (`88` scans), the selected model finds `96/105` nodules (`91.4%` overall, `95.0%` within V2 ceiling `101`; candidate recall `0.944`, `4.18` FP/scan, AUC `0.9982`) and finds the Act I protagonist nodule (`6.39 mm`) with score `0.949` (`> 0.874463`). | `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json` (`at_chosen_threshold`, `auc`, `protagonist.act1_nodule`; single `--final-test` pass; no `series_uid`) | Verified |
+| 08 | **Failure case**: the largest missed held-out nodule within the V2 ceiling (rule §9) is a `5.0 mm` (`4.9978 mm`) nodule in `subset9` scan ordinal `84` that scored `0.327` (below threshold `0.874463`, `1` matched positive V2 candidate). | `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1/eval_test.json` (`failure_case`; no `series_uid`) | Verified |
+
+#### Beat 06 FROC Reference Tables (`2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1`)
+
+Each FROC row reads its threshold from that split's own score curve to match the target FP/scan budget (`floor(target × n_scans)`), while the headline operating point fixes `t = 0.8744633793830872` from validation (`eval_val.json → chosen_threshold.value`).
+
+**Validation FROC** (`eval_val.json → froc`; `54` scans, `77` nodules, V2 ceiling `75`, `109` positives):
+
+| Target FP/scan | Val-Curve Threshold | FP (`54` scans) | Candidate Recall (`109` pos) | Nodules Found (`77` total, ceil `75`) | Nodule Recall |
+| --- | --- | --- | --- | --- | --- |
+| `0.5` | `0.999214` | `27` | `0.587` (`0.5872`) | `45 / 77` | `0.584` (`0.5844`) |
+| `1.0` | `0.997240` | `54` | `0.651` (`0.6514`) | `49 / 77` | `0.636` (`0.6364`) |
+| `2.0` | `0.980395` | `108` | `0.771` (`0.7706`) | `57 / 77` | `0.740` (`0.7403`) |
+| `4.0` | `0.874463` | `216` | `0.862` (`0.8624`) | `65 / 77` | `0.844` (`0.8442`) |
+| `8.0` | `0.563017` | `432` | `0.927` (`0.9266`) | `69 / 77` | `0.896` (`0.8961`) |
+
+**Held-out Test FROC** (`eval_test.json → froc`; `88` scans, `105` nodules, V2 ceiling `101`, `144` positives):
+
+| Target FP/scan | Test-Curve Threshold | FP (`88` scans) | Candidate Recall (`144` pos) | Nodules Found (`105` total, ceil `101`) | Nodule Recall |
+| --- | --- | --- | --- | --- | --- |
+| `0.5` | `0.999209` | `44` | `0.688` (`0.6875`) | `68 / 105` | `0.648` (`0.6476`) |
+| `1.0` | `0.996404` | `88` | `0.757` (`0.7569`) | `74 / 105` | `0.705` (`0.7048`) |
+| `2.0` | `0.973691` | `176` | `0.861` (`0.8611`) | `86 / 105` | `0.819` (`0.8190`) |
+| `4.0` | `0.890431` | `352` | `0.924` (`0.9236`) | `93 / 105` | `0.886` (`0.8857`) |
+| `8.0` | `0.607684` | `704` | `0.972` (`0.9722`) | `99 / 105` | `0.943` (`0.9429`) |
 
 ### Act III — Full-CT Segmentation *(Owner: TBD)*
 
