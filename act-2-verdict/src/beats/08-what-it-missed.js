@@ -23,7 +23,7 @@ export function createBeat08(m, textures = {}) {
         dashedRing: 1,
         meter: 1,
         meterScore: 0,
-        noduleGlow: 0.15,
+        noduleGlow: 0,
         orbit: 0.25,
       },
       notes: '<b>Data missing.</b> Failed to load winner <code>eval_test.json</code> or <code>crops/act2_crops.json</code>.',
@@ -47,7 +47,7 @@ export function createBeat08(m, textures = {}) {
       dashedRing: 1,
       meter: 1,
       meterScore: f.score,
-      noduleGlow: 0.15,
+      noduleGlow: 0,
       orbit: 0.25,
     },
     notes:
