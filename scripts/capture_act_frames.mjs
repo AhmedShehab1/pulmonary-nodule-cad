@@ -10,7 +10,11 @@
  * Usage:
  *   node scripts/capture_act_frames.mjs --html act-2-verdict/dist/act-2.html \
  *     --out act-2-verdict/fallback --mode fallback [--beats 2,5,6,7] [--size 1920x1080] \
- *     [--settle-ms 1800] [--no-webgl]
+ *     [--settle-ms 1800] [--dpr 1] [--no-webgl]
+ *
+ * `--dpr 2` renders like a Retina MacBook screen (screenshots are then
+ * 2× the viewport in pixels). Act II fallbacks are captured at
+ * `--size 1512x982 --dpr 2` to match the 16:10 MacBook presentation screen.
  *
  * Frames are captured with `prefers-reduced-motion: reduce` so camera orbit and
  * drift are disabled and every tween has reached its resting state.
@@ -29,6 +33,7 @@ const DEFAULTS = Object.freeze({
   mode: 'review',
   size: '1920x1080',
   settleMs: 1800,
+  dpr: 1,
   webgl: true,
   beats: null,
 });
@@ -39,6 +44,7 @@ const FLAG_HANDLERS = {
   '--mode': (opts, value) => ({ ...opts, mode: value }),
   '--size': (opts, value) => ({ ...opts, size: value }),
   '--settle-ms': (opts, value) => ({ ...opts, settleMs: Number(value) }),
+  '--dpr': (opts, value) => ({ ...opts, dpr: Number(value) }),
   '--beats': (opts, value) => ({ ...opts, beats: value.split(',').map(Number) }),
 };
 
@@ -98,7 +104,11 @@ async function main() {
   const playwright = await importPlaywright();
   const launchArgs = opts.webgl ? [] : ['--disable-webgl', '--disable-3d-apis'];
   const browser = await playwright.chromium.launch({ channel: 'chrome', headless: true, args: launchArgs });
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({
+    viewport: { width, height },
+    deviceScaleFactor: opts.dpr,
+    reducedMotion: 'reduce',
+  });
   const page = await context.newPage();
   await page.route(/^https?:/, (route) => route.abort());
 

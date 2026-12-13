@@ -10,7 +10,7 @@ export function createBeat01(m, textures = {}) {
       cubeZ: 0,
       cubeScale: 1.12,
       brackets: 0.78,
-      noduleGlow: 0.45,
+      noduleGlow: 0,
       orbit: 1,
     },
     camera: [0, 0.72, 6.9],

@@ -192,28 +192,6 @@ function assertBeat06to09(beats, gt) {
   assert.ok(beats[9].f.includes('Research prototype, not a diagnostic tool.'));
 }
 
-/**
- * Groups the headline's words by rendered line (word `Range` top edge) and
- * returns the line count and the number of words on the last line.
- */
-function measureHeadlineLines() {
-  const headline = document.getElementById('h');
-  const walker = document.createTreeWalker(headline, NodeFilter.SHOW_TEXT);
-  const wordTops = [];
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    for (const match of node.data.matchAll(/\S+/g)) {
-      const range = document.createRange();
-      range.setStart(node, match.index);
-      range.setEnd(node, match.index + match[0].length);
-      wordTops.push(Math.round(range.getBoundingClientRect().top));
-    }
-  }
-  const lineTops = [...new Set(wordTops)].sort((a, b) => a - b);
-  const lastTop = lineTops[lineTops.length - 1];
-  return { lines: lineTops.length, lastLineWords: wordTops.filter((top) => top === lastTop).length };
-}
-
 function attachConsoleErrorCollector(page) {
   const errors = [];
   page.on('console', (msg) => {
@@ -374,20 +352,4 @@ test('4. Aborted HTTP assets show visible "data missing" state and log console.e
   assert.ok(errors.some((line) => line.includes('eval_test.json')));
   assert.ok(errors.some((line) => line.includes('beat08_failure_crop_atlas.png')));
   await context.close();
-});
-
-test('5. No orphaned headline words on any beat at 1920x1080 and 1280x720', async () => {
-  const fileHref = pathToFileURL(DIST_HTML).href;
-  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
-    const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
-    const page = await context.newPage();
-    await page.route(/^https?:/, (route) => route.abort());
-    for (let beatNum = 1; beatNum <= 9; beatNum++) {
-      const dom = await readBeatDom(page, `${fileHref}?beat=${beatNum}`);
-      const { lines, lastLineWords } = await page.evaluate(measureHeadlineLines);
-      const label = `beat ${beatNum} @ ${viewport.width}x${viewport.height}: "${dom.h}"`;
-      assert.ok(lines === 1 || lastLineWords >= 2, `Orphaned headline word on ${label}`);
-    }
-    await context.close();
-  }
 });

@@ -146,6 +146,7 @@ export function createLabel(text, color, width, receivesFog = true) {
     }),
   );
   sprite.scale.set(canvasWidth * worldPerPixel, LABEL_HEIGHT * worldPerPixel, 1);
+  sprite.userData.label = text;
   return sprite;
 }
 

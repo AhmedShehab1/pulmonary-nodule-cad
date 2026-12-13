@@ -24,15 +24,17 @@ Outputs `act-2-verdict/dist/act-2.html` (gitignored, `< 8 MB`, zero CDN calls, z
 
 ### Regenerating fallback images
 
-The static WebGL-off fallbacks (`fallback/beat-NN.png`) are canvas-only 1920×1080 frames, captured with reduced motion and with the toast, text scrim and footnote hidden:
+The static WebGL-off fallbacks (`fallback/beat-NN.png`) are canvas-only frames at the 16:10 MacBook presentation size (1512×982 at 2×), captured with reduced motion and with the toast, text scrim and footnote hidden. On a 16:9 screen `object-fit: cover` trims a little from the top and bottom instead of the sides:
 
 ```bash
 npm run build:act-2
-node scripts/capture_act_frames.mjs --html act-2-verdict/dist/act-2.html --out act-2-verdict/fallback --mode fallback
+node scripts/capture_act_frames.mjs --html act-2-verdict/dist/act-2.html --out act-2-verdict/fallback --mode fallback --size 1512x982 --dpr 2
 npm run build:act-2   # re-embed the new fallbacks
 ```
 
 `--mode review` keeps the text overlay (toast still hidden) for before/after review screenshots; `--no-webgl` checks the static fallback path.
+
+**Presenting:** run fullscreen on the MacBook (`⌃⌘F` in Chrome). `npm run test:act-2` checks layout at 1512×982, 1440×900 and windowed 1512×860 (all at 2×) plus 1920×1080 and 1280×720.
 
 ## Controls
 

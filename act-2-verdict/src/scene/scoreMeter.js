@@ -19,7 +19,7 @@ import {
 } from '../../../presentation/shared/materials.js';
 import { createDashedPolyline } from './shapes.js';
 
-const METER_X = 2.05;
+const METER_X = 1.8;
 const METER_BOTTOM = -0.3;
 const METER_HEIGHT = 2.15;
 const METER_WIDTH = 0.42;
@@ -51,6 +51,9 @@ function createDynamicReadout() {
     ctx.textAlign = 'left';
     ctx.fillText(text, 12, 61);
     texture.needsUpdate = true;
+    sprite.userData.label = text;
+    const textWidth = ctx.measureText(text).width;
+    sprite.userData.glyphInsetX = { left: 12 / canvas.width, right: 1 - (12 + textWidth) / canvas.width };
   }
 
   return { sprite, setText };

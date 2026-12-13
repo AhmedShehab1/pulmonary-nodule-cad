@@ -54,10 +54,13 @@ body.idle {
 }
 
 /* Wider than the subtitle so short headlines stay on one line; `balance`
-   evens out any wrap so no line holds a single orphaned word. */
+   evens out any wrap so no line holds a single orphaned word. The size is
+   capped by height as well as width (6.85vh = 74px at 1080px) because the 3D
+   scene scales with viewport height: on a MacBook or a windowed browser the
+   headline keeps the share of the screen it has at 1920x1080. */
 #h {
   max-width: min(1180px, 88vw);
-  font: italic 400 clamp(30px, 5vw, 74px) / 1.05 Newsreader, Georgia, serif;
+  font: italic 400 clamp(30px, min(5vw, 6.85vh), 74px) / 1.05 Newsreader, Georgia, serif;
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
@@ -214,9 +217,10 @@ body.idle {
   white-space: nowrap;
 }
 
+/* Not positioned on purpose: a fixed #fallback would form its own stacking
+   context and trap #fallback-nav's z-index below the #txt scrim. The image
+   and nav are fixed themselves; the body already paints var(--bg). */
 #fallback {
-  position: fixed;
-  inset: 0;
   background: var(--bg);
 }
 
