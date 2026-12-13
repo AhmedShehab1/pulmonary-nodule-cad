@@ -106,6 +106,90 @@ def _extract_scan_from_zip(
     )
 
 
+def _list_zip_mhd_uids(zip_path: Path) -> list[str]:
+    """Return sorted ``series_uid`` stems for every ``.mhd`` entry inside ``zip_path``."""
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        uids = {
+            PurePosixPath(name.replace("\\", "/")).stem
+            for name in zf.namelist()
+            if not name.endswith("/") and name.lower().endswith(".mhd")
+        }
+    return sorted(uids)
+
+
+def list_subset_series_uids(
+    subset_name: str,
+    data_dir: Path,
+    archive_dir: Path,
+) -> list[str]:
+    """List sorted ``series_uid``s in ``subset_name`` from disk or ``subsetN.zip``."""
+    subset_dir = data_dir / subset_name
+    if subset_dir.is_dir():
+        on_disk = sorted({p.stem for p in subset_dir.glob("*.mhd")})
+        if on_disk:
+            return on_disk
+
+    zip_path = archive_dir / f"{subset_name}.zip"
+    if zip_path.is_file():
+        return _list_zip_mhd_uids(zip_path)
+
+    raise FileNotFoundError(
+        f"Subset {subset_name!r} not found under {subset_dir} or {zip_path}."
+    )
+
+
+def _find_in_subset_dir(
+    series_uid: str,
+    subset_name: str,
+    data_dir: Path,
+) -> StagedScan | None:
+    """Reuse an already-extracted scan inside ``data_dir/subset_name`` when present."""
+    mhd_path = data_dir / subset_name / f"{series_uid}.mhd"
+    if not mhd_path.is_file():
+        return None
+    raw_path = mhd_path.parent / _parse_element_data_file(mhd_path, series_uid)
+    if not raw_path.is_file():
+        return None
+    return StagedScan(
+        scan_root=data_dir,
+        mhd_path=mhd_path,
+        raw_path=raw_path,
+        subset_name=subset_name,
+        subset_archive=f"{subset_name}.zip",
+        extracted_from_zip=False,
+    )
+
+
+@dataclass(frozen=True)
+class ScanStagingPaths:
+    """Filesystem locations used to locate or selectively extract one scan."""
+
+    data_dir: Path
+    archive_dir: Path
+    temp_root: Path
+
+
+def stage_subset_scan(
+    series_uid: str,
+    subset_name: str,
+    paths: ScanStagingPaths,
+) -> StagedScan:
+    """Locate one scan in ``subset_name`` on disk or extract only its files from zip."""
+    on_disk = _find_in_subset_dir(series_uid, subset_name, paths.data_dir)
+    if on_disk is not None:
+        return on_disk
+
+    zip_path = paths.archive_dir / f"{subset_name}.zip"
+    if zip_path.is_file():
+        staged = _extract_scan_from_zip(series_uid, zip_path, paths.temp_root)
+        if staged is not None:
+            return staged
+
+    raise FileNotFoundError(
+        f"Scan {series_uid!r} not found in {paths.data_dir / subset_name} or {zip_path}."
+    )
+
+
 def stage_protagonist_scan(
     series_uid: str,
     data_dir: Path,

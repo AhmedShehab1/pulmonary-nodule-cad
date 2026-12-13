@@ -62,6 +62,41 @@ def _isolated_luna_env(scan_root: Path, cache_dir: Path) -> Iterator[None]:
             os.environ["LUNA_CACHE_DIR"] = prev_cache
 
 
+def extract_nodule_crop(
+    series_uid: str,
+    center_xyz: tuple[float, float, float],
+    staged: StagedScan,
+    temp_cache_dir: Path,
+) -> dict:
+    """Extract a ``(32, 48, 48)`` clipped HU crop and geometry for one nodule center."""
+    with _isolated_luna_env(staged.scan_root, temp_cache_dir):
+        ct = Ct(series_uid, data_dir=str(staged.scan_root))
+        center_irc = xyz2irc(
+            center_xyz,
+            ct.origin_xyz,
+            ct.vxSize_xyz,
+            ct.direction_a,
+        )
+        crop_3d, crop_irc = getCtRawCandidate(
+            series_uid,
+            center_xyz,
+            DEFAULT_WIDTH_IRC,
+        )
+
+    if crop_irc != center_irc:
+        raise AssertionError(f"Crop center mismatch: {crop_irc} != {center_irc}")
+    if tuple(crop_3d.shape) != DEFAULT_WIDTH_IRC:
+        raise AssertionError(f"Expected crop shape {DEFAULT_WIDTH_IRC}, got {crop_3d.shape}")
+
+    return {
+        "crop_3d": np.ascontiguousarray(crop_3d, dtype=np.float32),
+        "center_irc": center_irc,
+        "ct_shape_irc": [int(dim) for dim in ct.hu_a.shape],
+        "voxel_spacing_xyz": [float(v) for v in ct.vxSize_xyz],
+        "origin_xyz": [float(v) for v in ct.origin_xyz],
+    }
+
+
 def extract_scan_arrays(
     selection: ProtagonistSelection,
     staged: StagedScan,
@@ -172,6 +207,29 @@ def build_haystack_payload(
         "protagonist_candidate_xyz": [float(v) for v in protagonist_xyz],
         "candidates": rows,
     }
+
+
+def write_crop_files(
+    output_dir: Path,
+    prefix: str,
+    crop_3d: np.ndarray,
+) -> dict[str, Path]:
+    """Write 8-slice PNG atlas, center axial PNG, and float32 ``.npy`` for one crop."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    paths = {
+        "atlas": output_dir / f"{prefix}_crop_atlas.png",
+        "center": output_dir / f"{prefix}_crop_center.png",
+        "npy": output_dir / f"{prefix}_crop.npy",
+    }
+    _save_grayscale_png(_build_crop_atlas(crop_3d), paths["atlas"])
+    center_depth = crop_3d.shape[0] // 2
+    _save_grayscale_png(
+        window_hu_to_uint8(crop_3d[center_depth], *CLIPPED_HU_WINDOW),
+        paths["center"],
+    )
+    crop_4d = np.ascontiguousarray(crop_3d[np.newaxis, ...], dtype=np.float32)
+    np.save(paths["npy"], crop_4d)
+    return paths
 
 
 def write_asset_files(
