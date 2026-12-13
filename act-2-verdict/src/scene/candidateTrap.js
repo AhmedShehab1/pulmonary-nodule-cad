@@ -1,0 +1,135 @@
+import * as THREE from 'three';
+import { AMBER, CYAN, GREY } from '../../../presentation/shared/constants.js';
+import {
+  ADDITIVE_BLENDING,
+  makeMaterial,
+  setGroupOpacity,
+} from '../../../presentation/shared/materials.js';
+import { TRAP_POINT_COUNT } from '../config/constants.js';
+import { createDashedRing } from './shapes.js';
+
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (1664525 * state + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function createCyanCandidateField() {
+  const rng = seededRandom(20261212);
+  const geometry = new THREE.OctahedronGeometry(0.03, 0);
+  const material = makeMaterial(
+    THREE.MeshBasicMaterial,
+    { color: CYAN, ...ADDITIVE_BLENDING },
+    0.58,
+  );
+  const mesh = new THREE.InstancedMesh(geometry, material, TRAP_POINT_COUNT);
+  const dummy = new THREE.Object3D();
+
+  for (let idx = 0; idx < TRAP_POINT_COUNT; idx++) {
+    const theta = rng() * Math.PI * 2;
+    const u = rng() * 2 - 1;
+    const radius = Math.cbrt(rng());
+    const sinPhi = Math.sqrt(1 - u * u);
+    dummy.position.set(
+      radius * sinPhi * Math.cos(theta) * 4.9,
+      radius * u * 1.48 + 0.75,
+      radius * sinPhi * Math.sin(theta) * 2.2 - 1.2,
+    );
+    dummy.scale.setScalar(0.55 + rng() * 0.9);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(idx, dummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  return mesh;
+}
+
+function computeRingPosition(index, totalCount) {
+  const cols = 11;
+  const rows = Math.ceil(totalCount / cols);
+  const col = index % cols;
+  const row = Math.floor(index / cols);
+  const normX = (col - (cols - 1) / 2) / ((cols - 1) / 2);
+  const normY = ((rows - 1) / 2 - row) / Math.max(1, (rows - 1) / 2);
+  return {
+    x: normX * 3.15,
+    y: normY * 1.15,
+    z: -Math.abs(normX) * 0.45 + 0.35,
+  };
+}
+
+function createSingleNoduleSlot(index, totalCount, v2Ceiling) {
+  const slot = new THREE.Group();
+  const pos = computeRingPosition(index, totalCount);
+  slot.position.set(pos.x, pos.y, pos.z);
+
+  const isReachable = index < v2Ceiling;
+  const solidRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.145, 0.022, 10, 32),
+    makeMaterial(
+      THREE.MeshStandardMaterial,
+      { color: AMBER, emissive: AMBER, emissiveIntensity: 1.45, roughness: 0.3 },
+      0.95,
+    ),
+  );
+  const coreDot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.038, 10, 10),
+    makeMaterial(THREE.MeshBasicMaterial, { color: AMBER, ...ADDITIVE_BLENDING }, 0.9),
+  );
+  const litGroup = new THREE.Group();
+  litGroup.add(solidRing, coreDot);
+
+  const darkRing = createDashedRing({
+    radius: 0.145,
+    segments: 12,
+    color: isReachable ? AMBER : GREY,
+    baseOpacity: isReachable ? 0.34 : 0.26,
+    dashRatio: 0.5,
+  });
+
+  slot.add(litGroup, darkRing);
+  return { slot, litGroup, darkRing };
+}
+
+/**
+ * Beat 02 accuracy-trap instanced cyan candidate field paired with the exact
+ * validation nodule ring array (`77` nodules, `75` within V2 ceiling) that
+ * carries forward into Beats 03 (`48/77`) and 04 (`64/77`).
+ */
+export function createCandidateTrap({ totalNodules, v2Ceiling }) {
+  const group = new THREE.Group();
+  const cloud = createCyanCandidateField();
+  const ringsRoot = new THREE.Group();
+
+  const slots = [];
+  for (let idx = 0; idx < totalNodules; idx++) {
+    const entry = createSingleNoduleSlot(idx, totalNodules, v2Ceiling);
+    ringsRoot.add(entry.slot);
+    slots.push(entry);
+  }
+  group.add(cloud, ringsRoot);
+
+  function update(state, frame) {
+    setGroupOpacity(cloud, state.trapCloud);
+    if (!frame.reducedMotion && state.trapCloud > 0.005) {
+      cloud.rotation.y = frame.seconds * 0.035;
+    }
+
+    ringsRoot.visible = state.ringsOpacity > 0.005;
+    ringsRoot.position.set(state.ringsX, state.ringsY, 0);
+    ringsRoot.scale.setScalar(state.ringsScale);
+    if (!ringsRoot.visible) {
+      return;
+    }
+
+    const litThreshold = Math.round(state.litRings);
+    for (let idx = 0; idx < slots.length; idx++) {
+      const isLit = idx < litThreshold;
+      setGroupOpacity(slots[idx].litGroup, isLit ? state.ringsOpacity : 0);
+      setGroupOpacity(slots[idx].darkRing, isLit ? 0 : state.ringsOpacity);
+    }
+  }
+
+  return { group, update };
+}
