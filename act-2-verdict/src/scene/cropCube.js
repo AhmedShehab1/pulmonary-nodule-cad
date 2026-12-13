@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { AMBER, CYAN } from '../../../presentation/shared/constants.js';
+import { AMBER, CYAN, HEX_AMBER } from '../../../presentation/shared/constants.js';
 import {
   createEdges,
   createGlassBox,
+  createLabel,
   makeMaterial,
   setGroupOpacity,
 } from '../../../presentation/shared/materials.js';
@@ -11,7 +12,7 @@ import { createCornerBrackets, createDashedRing, createMipSliceStack } from './s
 
 function createSolidVerdictRing() {
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(1.18, 0.032, 16, 96),
+    new THREE.TorusGeometry(1.18, 0.032, 16, 72),
     makeMaterial(
       THREE.MeshStandardMaterial,
       {
@@ -39,18 +40,27 @@ function createGlassCubeShell() {
   return shell;
 }
 
+function createCropOrMissing(slices) {
+  if (slices) {
+    return createMipSliceStack(slices, { width: CROP_WIDTH, depth: CROP_DEPTH });
+  }
+  const missingGroup = new THREE.Group();
+  const tag = createLabel('crop image: data missing', HEX_AMBER, 2.2);
+  missingGroup.add(tag);
+  return missingGroup;
+}
+
 /**
- * Hero glass tensor cube displaying either the real protagonist MIP crop
- * (Beats 01, 04, 07) or the real failure-case MIP crop (Beat 08), paired with
- * redundant verdict cues: solid amber ring (found), dashed amber ring (missed),
- * and cyan corner brackets (model/pipeline).
+ * Hero glass tensor cube displaying either the protagonist MIP crop or the
+ * failure-case MIP crop, paired with redundant verdict cues (solid amber ring
+ * for found, dashed amber ring for missed, cyan corner brackets for model).
  */
 export function createCropCube({ protagonistSlices, failureSlices }) {
   const group = new THREE.Group();
   const cubeBody = new THREE.Group();
   const shell = createGlassCubeShell();
-  const protagStack = createMipSliceStack(protagonistSlices, { width: CROP_WIDTH, depth: CROP_DEPTH });
-  const failureStack = createMipSliceStack(failureSlices, { width: CROP_WIDTH, depth: CROP_DEPTH });
+  const protagStack = createCropOrMissing(protagonistSlices);
+  const failureStack = createCropOrMissing(failureSlices);
   cubeBody.add(shell, protagStack, failureStack);
 
   const solidRing = createSolidVerdictRing();

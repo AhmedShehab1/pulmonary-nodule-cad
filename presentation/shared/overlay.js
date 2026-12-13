@@ -64,6 +64,7 @@ export function createOverlay({
       headlineElement.innerHTML = beat.headline;
       subtitleElement.innerHTML = beat.subtitle;
       metricElement.innerHTML = beat.metric;
+      metricElement.classList.toggle('data-missing', Boolean(beat.dataMissing));
       footnoteElement.textContent = beat.footnote || '';
       notesBodyElement.innerHTML = beat.notes;
       counterElement.textContent = `${formatBeatNumber(beatIndex + 1)} / ${formatBeatNumber(beats.length)} · ${beat.shortTitle}`;

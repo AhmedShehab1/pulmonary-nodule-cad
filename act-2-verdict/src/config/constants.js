@@ -1,5 +1,5 @@
 export const CROP_SLICES = 8;
-export const CROP_WIDTH = 1.65;
+export const CROP_WIDTH = 1.66;
 export const CROP_DEPTH = 1.1;
 
 export const TRAP_POINT_COUNT = 2200;

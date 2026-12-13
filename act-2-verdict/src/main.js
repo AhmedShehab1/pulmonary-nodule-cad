@@ -9,7 +9,7 @@ import { createStage } from '../../presentation/shared/stage.js';
 import { createTimeline } from '../../presentation/shared/timeline.js';
 import { parseInitialBeatIndex } from '../../presentation/shared/url.js';
 import { loadAct2Assets } from './assets.js';
-import { buildBeats, buildUnavailableBeats } from './beats/index.js';
+import { buildBeats } from './beats/index.js';
 import { DEFAULT_STATE } from './config/defaultState.js';
 import { createAugmentGhosts } from './scene/augmentGhosts.js';
 import { createBalanceStream } from './scene/balanceStream.js';
@@ -23,17 +23,9 @@ import { createScoreMeter } from './scene/scoreMeter.js';
 function createAct2Scenes(scene, loaded) {
   const atmosphere = createAtmosphere();
   const portals = createPortals();
-  if (!loaded) {
-    scene.add(atmosphere.group, portals.group);
-    return { cropCube: null, downstreamScenes: [atmosphere, portals] };
-  }
-
   const { metrics, textures } = loaded;
   const cropCube = createCropCube(textures);
-  const candidateTrap = createCandidateTrap({
-    totalNodules: metrics.trap.nodulesTotal,
-    v2Ceiling: metrics.trap.v2Ceiling,
-  });
+  const candidateTrap = createCandidateTrap({ trapMetrics: metrics.trap });
   const balanceStream = createBalanceStream({ balanceMetrics: metrics.balance });
   const augmentGhosts = createAugmentGhosts({
     protagonistSlices: textures.protagonistSlices,
@@ -41,7 +33,7 @@ function createAct2Scenes(scene, loaded) {
   });
   const pilotFlip = createPilotFlip({ pilot: metrics.pilot, augMetrics: metrics.aug });
   const frocChart = createFrocChart({ costMetrics: metrics.cost });
-  const scoreMeter = createScoreMeter({ threshold: metrics.verdict.threshold });
+  const scoreMeter = createScoreMeter({ verdictMetrics: metrics.verdict });
 
   scene.add(
     atmosphere.group,
@@ -126,7 +118,7 @@ function startWebGLPresentation({
 
 async function boot() {
   const [, loaded] = await Promise.all([waitForFonts(), loadAct2Assets()]);
-  const activeBeats = loaded ? buildBeats(loaded.metrics) : buildUnavailableBeats();
+  const activeBeats = buildBeats(loaded.metrics, loaded.textures);
 
   const initialBeatIndex = parseInitialBeatIndex(window.location.search, activeBeats.length);
   const motion = createMotionPreference();

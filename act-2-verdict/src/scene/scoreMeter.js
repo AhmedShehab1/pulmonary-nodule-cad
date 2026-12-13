@@ -30,13 +30,13 @@ function scoreToY(score) {
 }
 
 function createDynamicReadout() {
-  const canvas = createCanvas(420, 96);
+  const canvas = createCanvas(440, 104);
   const ctx = canvas.getContext('2d');
   const texture = createCanvasTexture(canvas);
   const sprite = new THREE.Sprite(
     makeMaterial(THREE.SpriteMaterial, { map: texture, ...ADDITIVE_BLENDING }, 0.98),
   );
-  sprite.scale.set(2.35, 0.54, 1);
+  sprite.scale.set(2.35, 0.56, 1);
 
   let lastKey = '';
   function setText(text, colorHex) {
@@ -49,7 +49,7 @@ function createDynamicReadout() {
     ctx.font = '500 32px "JetBrains Mono", monospace';
     ctx.fillStyle = colorHex;
     ctx.textAlign = 'left';
-    ctx.fillText(text, 12, 58);
+    ctx.fillText(text, 12, 61);
     texture.needsUpdate = true;
   }
 
@@ -63,13 +63,13 @@ function createMeterShell(threshold) {
 
   const glass = createGlassBox(dims, CYAN, 0.08);
   glass.position.set(METER_X, centerY, 0);
-  const edges = createEdges(dims, GREY, 0.65);
+  const edges = createEdges(dims, GREY, 0.62);
   edges.position.set(METER_X, centerY, 0);
   shell.add(glass, edges);
 
   for (const val of [0, 0.5, 1]) {
     const tick = createLabel(val.toFixed(1), HEX_GREY, 1.5);
-    tick.position.set(METER_X - 0.48, scoreToY(val), 0);
+    tick.position.set(METER_X - 0.46, scoreToY(val), 0);
     shell.add(tick);
   }
 
@@ -82,7 +82,7 @@ function createMeterShell(threshold) {
 
   const guide = createDashedPolyline(
     [new THREE.Vector3(-0.08, threshY, 0), new THREE.Vector3(METER_X - 0.36, threshY, 0)],
-    { color: AMBER, baseOpacity: 0.48, dashLength: 0.1 },
+    { color: AMBER, baseOpacity: 0.46, dashLength: 0.1 },
   );
   const threshLabel = createLabel(`threshold ${threshold.toFixed(3)}`, HEX_AMBER, 2.25);
   threshLabel.position.set(METER_X + 1.38, threshY - 0.04, 0);
@@ -92,13 +92,23 @@ function createMeterShell(threshold) {
 }
 
 /**
- * Beats 07 & 08 vertical score gauge rising to `0.949` (crossing `0.874`
- * threshold → FOUND) or stopping at `0.327` (below `0.874` → MISSED).
+ * Beats 07 & 08 vertical score gauge comparing each held-out nodule score
+ * against the validation-fixed threshold (`FOUND` above, `MISSED` below).
  */
-export function createScoreMeter({ threshold }) {
+export function createScoreMeter({ verdictMetrics }) {
   const group = new THREE.Group();
-  const shell = createMeterShell(threshold);
+  if (!verdictMetrics.available) {
+    const missing = createLabel('score meter: data missing', HEX_AMBER, 2.8);
+    missing.position.set(METER_X, METER_BOTTOM + METER_HEIGHT / 2, 0);
+    group.add(missing);
+    return {
+      group,
+      update: (state) => setGroupOpacity(group, state.meter),
+    };
+  }
 
+  const { threshold } = verdictMetrics;
+  const shell = createMeterShell(threshold);
   const fillMaterial = makeMaterial(
     THREE.MeshStandardMaterial,
     { color: CYAN, emissive: CYAN, emissiveIntensity: 1.9, roughness: 0.25 },
@@ -108,7 +118,6 @@ export function createScoreMeter({ threshold }) {
     new THREE.BoxGeometry(METER_WIDTH * 0.72, 1, 0.14),
     fillMaterial,
   );
-
   const readout = createDynamicReadout();
   group.add(shell, fillBar, readout.sprite);
 

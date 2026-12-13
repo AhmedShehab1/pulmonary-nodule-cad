@@ -53,10 +53,11 @@ function createBaseLine(xStart, xEnd, color) {
   );
 }
 
-function buildPilotPanel(pilot) {
+function buildPilotPanel(pilot, aug) {
   const panel = new THREE.Group();
   const header = createLabel(`subset0 · ${pilot.label}`, HEX_AMBER, 3.0);
   header.position.set(-2.65, BASE_Y + MAX_BAR_HEIGHT + 0.55, 0);
+  const noiseSubText = aug.available ? `+${aug.noiseHu.toFixed(0)} HU noise` : 'noise';
 
   const noiseBar = createBarPillar({
     x: -3.3,
@@ -65,7 +66,7 @@ function buildPilotPanel(pilot) {
     color: AMBER,
     hexColor: HEX_AMBER,
     valueText: `${pilot.noiseFound}/${pilot.total}`,
-    subText: '+25 HU noise',
+    subText: noiseSubText,
     highlight: true,
   });
   const noNoiseBar = createBarPillar({
@@ -85,6 +86,13 @@ function buildPilotPanel(pilot) {
 
 function buildRecordedPanel(aug) {
   const panel = new THREE.Group();
+  if (!aug.available) {
+    const missing = createLabel('subsets 0–5: data missing', HEX_AMBER, 3.2);
+    missing.position.set(2.25, BASE_Y + MAX_BAR_HEIGHT / 2, 0);
+    panel.add(missing);
+    return panel;
+  }
+
   const header = createLabel(`subsets 0–5 · recorded (${aug.valScans} val scans)`, HEX_CYAN, 3.4);
   header.position.set(2.25, BASE_Y + MAX_BAR_HEIGHT + 0.55, 0);
 
@@ -98,7 +106,7 @@ function buildRecordedPanel(aug) {
     createBarPillar({
       x,
       ratio: found / aug.total,
-      width: 0.54,
+      width: 0.52,
       color: highlight ? CYAN : GREY,
       hexColor: highlight ? HEX_CYAN : HEX_GREY,
       valueText: `${found}/${aug.total}`,
@@ -129,7 +137,7 @@ function buildFlipBridge() {
   );
   const fallingLine = createDashedPolyline(fallingPts, {
     color: AMBER,
-    baseOpacity: 0.75,
+    baseOpacity: 0.72,
     dashLength: 0.12,
   });
   const badge = createLabel('winner flips', HEX_AMBER, 2.05);
@@ -139,13 +147,16 @@ function buildFlipBridge() {
 }
 
 /**
- * Beat 05 side-by-side comparison showing how the tiny `subset0` pilot
- * (explicitly labeled `"pilot, not recorded"`) favored noise by 1/17 while
- * both seeds on `subsets 0–5` flip decisively to no noise (`64, 64` vs `60, 62`).
+ * Beat 05 side-by-side comparison contrasting the small `subset0` pilot
+ * (explicitly labeled `"pilot, not recorded"`) against the recorded multi-seed
+ * `subsets 0–5` validation runs.
  */
 export function createPilotFlip({ pilot, augMetrics }) {
   const group = new THREE.Group();
-  group.add(buildPilotPanel(pilot), buildFlipBridge(), buildRecordedPanel(augMetrics));
+  group.add(buildPilotPanel(pilot, augMetrics), buildRecordedPanel(augMetrics));
+  if (augMetrics.available) {
+    group.add(buildFlipBridge());
+  }
 
   function update(state) {
     setGroupOpacity(group, state.pilotFlip);

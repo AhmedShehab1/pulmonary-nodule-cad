@@ -92,7 +92,7 @@ function createChartAxes(epochCount) {
   return axesGroup;
 }
 
-function createSamplerStream() {
+function createSamplerStream(balanceMetrics) {
   const streamGroup = new THREE.Group();
   const half = SAMPLER_STREAM_COUNT / 2;
   const posMesh = new THREE.InstancedMesh(
@@ -107,15 +107,25 @@ function createSamplerStream() {
   );
 
   const gate = new THREE.Mesh(
-    new THREE.TorusGeometry(0.28, 0.018, 10, 48),
+    new THREE.TorusGeometry(0.28, 0.018, 10, 40),
     makeMaterial(THREE.MeshStandardMaterial, { color: CYAN, emissive: CYAN, emissiveIntensity: 1.45 }, 0.9),
   );
   gate.position.set(-2.55, 0.12, 0);
   gate.rotation.y = Math.PI / 2;
 
-  const gateLabel = createLabel('1:1 sampler stream', HEX_CYAN, 2.4);
+  const streamText = balanceMetrics.nodulesAvailable
+    ? `${balanceMetrics.ratio}:${balanceMetrics.ratio} sampler stream`
+    : 'sampler stream · data missing';
+  const gateLabel = createLabel(streamText, HEX_CYAN, 2.4);
   gateLabel.position.set(-2.55, -0.38, 0);
-  streamGroup.add(posMesh, negMesh, gate, gateLabel);
+
+  const ringsHeaderText = balanceMetrics.nodulesAvailable
+    ? `${balanceMetrics.nodulesFound}/${balanceMetrics.nodulesTotal} nodules @ ≤${balanceMetrics.maxFpPerScan} FP/scan`
+    : 'nodules: data missing';
+  const ringsHeader = createLabel(ringsHeaderText, HEX_AMBER, 2.85);
+  ringsHeader.position.set(-2.45, 2.18, 0);
+
+  streamGroup.add(posMesh, negMesh, gate, gateLabel, ringsHeader);
   return { streamGroup, posMesh, negMesh, half };
 }
 
@@ -142,15 +152,14 @@ function updateSamplerParticles(sampler, seconds, reducedMotion) {
   sampler.negMesh.instanceMatrix.needsUpdate = true;
 }
 
-/**
- * Beat 03 visualization: left 1:1 balanced positive/negative sampler stream
- * paired with right-side per-epoch train vs validation positive-recall ribbons
- * read directly from `curves/2026-12-12_21.21.10_balanced_only_s1.json`.
- */
-export function createBalanceStream({ balanceMetrics }) {
-  const group = new THREE.Group();
-  const sampler = createSamplerStream();
+function buildRecallRibbons(balanceMetrics) {
   const ribbonsGroup = new THREE.Group();
+  if (!balanceMetrics.curvesAvailable) {
+    const missingTag = createLabel('curve recall: data missing', HEX_AMBER, 3.0);
+    missingTag.position.set((CHART_LEFT + CHART_RIGHT) / 2, (CHART_BOTTOM + CHART_TOP) / 2, 0);
+    ribbonsGroup.add(missingTag);
+    return ribbonsGroup;
+  }
 
   const epochs = balanceMetrics.curveEpochs;
   const trainPts = epochs.map((ep, idx) => mapEpochPoint(idx, epochs.length, ep.train.recall));
@@ -181,14 +190,28 @@ export function createBalanceStream({ balanceMetrics }) {
     ribbonsGroup.add(node);
   });
 
+  const threshSuffix = balanceMetrics.nodulesAvailable ? `per candidate @ ${balanceMetrics.curveThreshold}` : 'per candidate';
+  const bestSuffix = balanceMetrics.nodulesAvailable ? `, best E${balanceMetrics.bestEpoch}` : '';
   const lastTrainPct = (balanceMetrics.lastTrainRecall * 100).toFixed(1);
   const bestValPct = (balanceMetrics.bestValRecall * 100).toFixed(1);
-  const trainLabel = createLabel(`Train pos recall · ${lastTrainPct}%`, HEX_CYAN, 2.7);
-  trainLabel.position.set(2.15, CHART_TOP + 0.26, 0);
-  const valLabel = createLabel(`Val pos recall · ${bestValPct}% (best E${balanceMetrics.bestEpoch})`, HEX_AMBER, 2.95);
-  valLabel.position.set(2.15, valPts[valPts.length - 1].y - 0.34, 0);
-  ribbonsGroup.add(trainLabel, valLabel);
 
+  const trainLabel = createLabel(`Train: ${lastTrainPct}% (${threshSuffix})`, HEX_CYAN, 3.35);
+  trainLabel.position.set(2.12, CHART_TOP + 0.26, 0);
+  const valLabel = createLabel(`Val: ${bestValPct}% (${threshSuffix}${bestSuffix})`, HEX_AMBER, 3.55);
+  valLabel.position.set(2.12, valPts[valPts.length - 1].y - 0.36, 0);
+  ribbonsGroup.add(trainLabel, valLabel);
+  return ribbonsGroup;
+}
+
+/**
+ * Beat 03 visualization: left 1:1 balanced positive/negative sampler stream
+ * paired with right-side per-epoch train vs validation per-candidate recall
+ * ribbons read directly from the recorded TensorBoard curve JSON.
+ */
+export function createBalanceStream({ balanceMetrics }) {
+  const group = new THREE.Group();
+  const sampler = createSamplerStream(balanceMetrics);
+  const ribbonsGroup = buildRecallRibbons(balanceMetrics);
   group.add(sampler.streamGroup, ribbonsGroup);
 
   function update(state, frame) {

@@ -1,9 +1,9 @@
 import { createCalibratedTexture } from '../../presentation/shared/displayCalibration.js';
 import { createCanvas } from '../../presentation/shared/materials.js';
-import { CROP_SLICES } from './config/constants.js';
 import { buildAct2Metrics } from './data/metrics.js';
 
-const ACT2_ASSETS_BASE = '../presentation/assets/act-2';
+const ACT2_ASSETS_PREFIX = 'presentation/assets/act-2';
+const ACT2_ASSETS_BASE = `../${ACT2_ASSETS_PREFIX}`;
 const FETCH_TIMEOUT_MS = 4000;
 
 const REQUIRED_COMMENTS = Object.freeze([
@@ -16,12 +16,52 @@ const REQUIRED_COMMENTS = Object.freeze([
   'balanced_aug_nonoise_e30_s1',
 ]);
 
-async function fetchJson(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} loading ${url}`);
+function createAssetLog(mode) {
+  return { mode, requested: [], loaded: [], failed: [] };
+}
+
+function toRepoPath(relPath) {
+  return `${ACT2_ASSETS_PREFIX}/${relPath}`;
+}
+
+function recordLoaded(log, relPath) {
+  const fullPath = toRepoPath(relPath);
+  log.requested.push(fullPath);
+  log.loaded.push(fullPath);
+}
+
+function recordMissing(log, relPath, reason) {
+  const fullPath = toRepoPath(relPath);
+  log.requested.push(fullPath);
+  log.failed.push({ path: fullPath, reason: String(reason) });
+  console.error(`[act-2] data missing: failed to load ${fullPath} (${reason})`);
+}
+
+async function fetchJsonAsset(relPath, log) {
+  try {
+    const response = await fetch(`${ACT2_ASSETS_BASE}/${relPath}`, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      recordMissing(log, relPath, `HTTP ${response.status}`);
+      return null;
+    }
+    const parsed = await response.json();
+    recordLoaded(log, relPath);
+    return parsed;
+  } catch (err) {
+    recordMissing(log, relPath, err?.message || err);
+    return null;
   }
-  return response.json();
+}
+
+function readEmbeddedAsset(value, relPath, log) {
+  if (value == null) {
+    recordMissing(log, relPath, 'missing from embedded bundle');
+    return null;
+  }
+  recordLoaded(log, relPath);
+  return value;
 }
 
 function loadImageElement(src) {
@@ -29,20 +69,22 @@ function loadImageElement(src) {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Failed to load image ${src.slice(0, 64)}`));
+    img.onerror = () => reject(new Error(`Image load failed: ${src.slice(0, 50)}`));
     img.src = src;
   });
 }
 
-function resolveAtlasDimensions(atlasImg, atlasLayout = {}) {
-  const columns = atlasLayout.columns ?? CROP_SLICES;
-  const tileWidth = atlasLayout.tile_width ?? Math.floor(atlasImg.naturalWidth / columns);
-  const tileHeight = atlasLayout.tile_height ?? atlasImg.naturalHeight;
-  return { columns, tileWidth, tileHeight };
+function isPositiveInt(value) {
+  return Number.isInteger(value) && value > 0;
 }
 
-function isValidAtlasDimensions({ columns, tileWidth, tileHeight }) {
-  return columns === CROP_SLICES && tileWidth > 0 && tileHeight > 0;
+function isValidAtlasLayout(layout, atlasImg) {
+  if (!layout || !atlasImg) {
+    return false;
+  }
+  const { columns, tile_width: tileWidth, tile_height: tileHeight } = layout;
+  const dimsOk = isPositiveInt(columns) && isPositiveInt(tileWidth) && isPositiveInt(tileHeight);
+  return dimsOk && atlasImg.naturalWidth === columns * tileWidth && atlasImg.naturalHeight === tileHeight;
 }
 
 function extractAtlasTile(atlasImg, tileIdx, tileWidth, tileHeight) {
@@ -53,19 +95,20 @@ function extractAtlasTile(atlasImg, tileIdx, tileWidth, tileHeight) {
   return createCalibratedTexture(canvas, { nearest: true });
 }
 
-function sliceAtlasIntoTextures(atlasImg, atlasLayout) {
-  const dims = resolveAtlasDimensions(atlasImg, atlasLayout);
-  if (!isValidAtlasDimensions(dims)) {
+function sliceAtlasIntoTextures(atlasImg, atlasLayout, relPath, log) {
+  if (!isValidAtlasLayout(atlasLayout, atlasImg)) {
+    recordMissing(log, relPath, 'invalid atlas layout or image dimensions');
     return null;
   }
-  return Array.from({ length: dims.columns }, (_, tileIdx) =>
-    extractAtlasTile(atlasImg, tileIdx, dims.tileWidth, dims.tileHeight),
+  const { columns, tile_width: tileWidth, tile_height: tileHeight } = atlasLayout;
+  return Array.from({ length: columns }, (_, tileIdx) =>
+    extractAtlasTile(atlasImg, tileIdx, tileWidth, tileHeight),
   );
 }
 
 function indexRunsByComment(runsIndex) {
   const byComment = {};
-  for (const entry of runsIndex.runs || []) {
+  for (const entry of runsIndex?.runs || []) {
     if (entry.comment) {
       byComment[entry.comment] = entry;
     }
@@ -74,120 +117,187 @@ function indexRunsByComment(runsIndex) {
 }
 
 function findWinnerEntry(runsIndex) {
-  return (runsIndex.runs || []).find(
+  return (runsIndex?.runs || []).find(
     (entry) => Array.isArray(entry.files) && entry.files.includes('eval_test.json'),
   );
 }
 
-function unpackEmbeddedRun(embedded, entry) {
-  const runData = embedded.runs[entry.run_name] || {};
+function hasEvalTest(entry) {
+  return Array.isArray(entry?.files) && entry.files.includes('eval_test.json');
+}
+
+function readOptionalEmbeddedTest(runData, entry, log) {
+  if (!hasEvalTest(entry)) {
+    return null;
+  }
+  return readEmbeddedAsset(runData && runData.eval_test, `runs/${entry.run_name}/eval_test.json`, log);
+}
+
+function readOptionalEmbeddedCurves(embedded, entry, log) {
+  if (entry.comment !== 'balanced_only_s1') {
+    return null;
+  }
+  const curvesMap = embedded.curves || {};
+  return readEmbeddedAsset(curvesMap[entry.run_name], `curves/${entry.run_name}.json`, log);
+}
+
+function unpackEmbeddedRun(embedded, entry, log) {
+  const name = entry.run_name;
+  const runData = (embedded.runs && embedded.runs[name]) || {};
   return {
-    runName: entry.run_name,
-    runSummary: runData.run_summary || null,
-    evalVal: runData.eval_val || null,
-    evalTest: runData.eval_test || null,
-    curves: (embedded.curves && embedded.curves[entry.run_name]) || null,
+    runName: name,
+    runSummary: readEmbeddedAsset(runData.run_summary, `runs/${name}/run_summary.json`, log),
+    evalVal: readEmbeddedAsset(runData.eval_val, `runs/${name}/eval_val.json`, log),
+    evalTest: readOptionalEmbeddedTest(runData, entry, log),
+    curves: readOptionalEmbeddedCurves(embedded, entry, log),
   };
 }
 
-async function fetchHttpRun(entry) {
-  const runBase = `${ACT2_ASSETS_BASE}/runs/${entry.run_name}`;
-  const hasTest = Array.isArray(entry.files) && entry.files.includes('eval_test.json');
-  const needsCurves = entry.comment === 'balanced_only_s1' || hasTest;
+async function fetchHttpRun(entry, log) {
+  if (!entry?.run_name) {
+    return null;
+  }
+  const name = entry.run_name;
   const [runSummary, evalVal, evalTest, curves] = await Promise.all([
-    fetchJson(`${runBase}/run_summary.json`),
-    fetchJson(`${runBase}/eval_val.json`),
-    hasTest ? fetchJson(`${runBase}/eval_test.json`) : Promise.resolve(null),
-    needsCurves ? fetchJson(`${ACT2_ASSETS_BASE}/curves/${entry.run_name}.json`) : Promise.resolve(null),
+    fetchJsonAsset(`runs/${name}/run_summary.json`, log),
+    fetchJsonAsset(`runs/${name}/eval_val.json`, log),
+    hasEvalTest(entry) ? fetchJsonAsset(`runs/${name}/eval_test.json`, log) : Promise.resolve(null),
+    entry.comment === 'balanced_only_s1'
+      ? fetchJsonAsset(`curves/${name}.json`, log)
+      : Promise.resolve(null),
   ]);
-  return { runName: entry.run_name, runSummary, evalVal, evalTest, curves };
+  return { runName: name, runSummary, evalVal, evalTest, curves };
 }
 
-function buildFromEmbedded(embedded) {
-  const byComment = indexRunsByComment(embedded.runsIndex);
+function buildCropRef(cropsMeta, key, embeddedImages, mode) {
+  const file = cropsMeta?.[key]?.atlas_file;
+  if (!file) {
+    return { relPath: `crops/${key}_atlas.png`, src: null };
+  }
+  const relPath = `crops/${file}`;
+  if (mode === 'embedded') {
+    const imgKey = key === 'protagonist' ? 'protagAtlas' : 'failureAtlas';
+    return { relPath, src: embeddedImages?.[imgKey] || null };
+  }
+  return { relPath, src: `${ACT2_ASSETS_BASE}/${relPath}` };
+}
+
+function buildFromEmbedded(embedded, log) {
+  const runsIndex = readEmbeddedAsset(embedded.runsIndex, 'runs/index.json', log);
+  const cropsMeta = readEmbeddedAsset(embedded.cropsMeta, 'crops/act2_crops.json', log);
+  const byComment = indexRunsByComment(runsIndex);
   const runs = {};
   for (const comment of REQUIRED_COMMENTS) {
-    runs[comment] = unpackEmbeddedRun(embedded, byComment[comment]);
+    const entry = byComment[comment];
+    if (!entry) {
+      recordMissing(log, `runs/${comment}`, 'run entry missing from runs/index.json');
+    } else {
+      runs[comment] = unpackEmbeddedRun(embedded, entry, log);
+    }
   }
-  const winnerEntry = findWinnerEntry(embedded.runsIndex);
-  runs.winner = unpackEmbeddedRun(embedded, winnerEntry);
-
-  const images = embedded.cropImages || {};
-  return {
-    runs,
-    cropsMeta: embedded.cropsMeta,
-    protagAtlasSrc: images.protagAtlas || null,
-    failureAtlasSrc: images.failureAtlas || null,
-  };
-}
-
-async function fetchHttpBundle() {
-  const [runsIndex, cropsMeta] = await Promise.all([
-    fetchJson(`${ACT2_ASSETS_BASE}/runs/index.json`),
-    fetchJson(`${ACT2_ASSETS_BASE}/crops/act2_crops.json`),
-  ]);
-  const byComment = indexRunsByComment(runsIndex);
-  const fetchedEntries = await Promise.all(
-    REQUIRED_COMMENTS.map(async (comment) => [comment, await fetchHttpRun(byComment[comment])]),
-  );
-  const runs = Object.fromEntries(fetchedEntries);
   const winnerEntry = findWinnerEntry(runsIndex);
-  runs.winner = runs[winnerEntry.comment] || (await fetchHttpRun(winnerEntry));
+  runs.winner = winnerEntry ? runs[winnerEntry.comment] || unpackEmbeddedRun(embedded, winnerEntry, log) : null;
 
   return {
     runs,
     cropsMeta,
-    protagAtlasSrc: `${ACT2_ASSETS_BASE}/crops/${cropsMeta.protagonist.atlas_file}`,
-    failureAtlasSrc: `${ACT2_ASSETS_BASE}/crops/${cropsMeta.failure_case.atlas_file}`,
+    protagCrop: buildCropRef(cropsMeta, 'protagonist', embedded.cropImages, 'embedded'),
+    failureCrop: buildCropRef(cropsMeta, 'failure_case', embedded.cropImages, 'embedded'),
   };
 }
 
-function hasEmbeddedAct2Bundle(embedded) {
-  return Boolean(embedded?.runsIndex && embedded?.cropsMeta);
+async function fetchHttpBundle(log) {
+  const [runsIndex, cropsMeta] = await Promise.all([
+    fetchJsonAsset('runs/index.json', log),
+    fetchJsonAsset('crops/act2_crops.json', log),
+  ]);
+  const byComment = indexRunsByComment(runsIndex);
+  const runs = {};
+  const entries = await Promise.all(
+    REQUIRED_COMMENTS.map(async (comment) => {
+      const entry = byComment[comment];
+      if (!entry) {
+        recordMissing(log, `runs/${comment}`, 'run entry missing from runs/index.json');
+        return [comment, null];
+      }
+      return [comment, await fetchHttpRun(entry, log)];
+    }),
+  );
+  for (const [comment, data] of entries) {
+    if (data) {
+      runs[comment] = data;
+    }
+  }
+  const winnerEntry = findWinnerEntry(runsIndex);
+  runs.winner = winnerEntry ? runs[winnerEntry.comment] || (await fetchHttpRun(winnerEntry, log)) : null;
+
+  return {
+    runs,
+    cropsMeta,
+    protagCrop: buildCropRef(cropsMeta, 'protagonist', null, 'http'),
+    failureCrop: buildCropRef(cropsMeta, 'failure_case', null, 'http'),
+  };
 }
 
-function isFileProtocol() {
-  return globalThis.location?.protocol === 'file:';
+function errorReason(err) {
+  return err && err.message ? err.message : String(err);
+}
+
+async function loadOneAtlas(cropRef, atlasLayout, log) {
+  const relPath = (cropRef && cropRef.relPath) || 'crops/unknown.png';
+  if (!cropRef || !cropRef.src) {
+    recordMissing(log, relPath, 'missing atlas source');
+    return null;
+  }
+  try {
+    const img = await loadImageElement(cropRef.src);
+    const slices = sliceAtlasIntoTextures(img, atlasLayout, relPath, log);
+    if (slices) {
+      recordLoaded(log, relPath);
+    }
+    return slices;
+  } catch (err) {
+    recordMissing(log, relPath, errorReason(err));
+    return null;
+  }
 }
 
 async function resolveRawBundle() {
   const embedded = globalThis.__EMBEDDED_ACT2_ASSETS__;
-  if (hasEmbeddedAct2Bundle(embedded)) {
-    return buildFromEmbedded(embedded);
+  if (embedded) {
+    const log = createAssetLog('embedded');
+    return { bundle: buildFromEmbedded(embedded, log), assetLog: log };
   }
-  if (isFileProtocol()) {
-    return null;
+  const log = createAssetLog('http');
+  if (globalThis.location?.protocol === 'file:') {
+    recordMissing(log, 'runs/index.json', 'cannot fetch over file:// without embedded bundle');
+    recordMissing(log, 'crops/act2_crops.json', 'cannot fetch over file:// without embedded bundle');
+    return { bundle: { runs: {}, cropsMeta: null, protagCrop: null, failureCrop: null }, assetLog: log };
   }
-  try {
-    return await fetchHttpBundle();
-  } catch {
-    return null;
-  }
-}
-
-async function loadCropTextures(bundle) {
-  const layout = bundle.cropsMeta.atlas_layout;
-  const [protagImg, failureImg] = await Promise.all([
-    bundle.protagAtlasSrc ? loadImageElement(bundle.protagAtlasSrc) : Promise.resolve(null),
-    bundle.failureAtlasSrc ? loadImageElement(bundle.failureAtlasSrc) : Promise.resolve(null),
-  ]);
-  return {
-    protagonistSlices: protagImg ? sliceAtlasIntoTextures(protagImg, layout) : null,
-    failureSlices: failureImg ? sliceAtlasIntoTextures(failureImg, layout) : null,
-  };
+  return { bundle: await fetchHttpBundle(log), assetLog: log };
 }
 
 /**
  * Loads all Act II runs, curves, and de-identified crop assets (never touching
  * `crops/manifest.json` or any `series_uid`) from either the inlined offline
- * bundle or `../presentation/assets/act-2/`.
+ * bundle or `../presentation/assets/act-2/`. Records every asset read and logs
+ * any failure via `console.error` without substituting fallback metrics.
  */
 export async function loadAct2Assets() {
-  const bundle = await resolveRawBundle();
-  if (!bundle) {
-    return null;
-  }
+  const { bundle, assetLog } = await resolveRawBundle();
+  const atlasLayout = bundle.cropsMeta?.atlas_layout || null;
+  const [protagonistSlices, failureSlices] = await Promise.all([
+    loadOneAtlas(bundle.protagCrop, atlasLayout, assetLog),
+    loadOneAtlas(bundle.failureCrop, atlasLayout, assetLog),
+  ]);
+  globalThis.__ACT2_ASSET_LOG__ = assetLog;
+
   const metrics = buildAct2Metrics(bundle);
-  const textures = await loadCropTextures(bundle);
-  return { metrics, textures };
+  const textures = {
+    protagonistSlices,
+    failureSlices,
+    protagonistMissing: !protagonistSlices,
+    failureMissing: !failureSlices,
+  };
+  return { metrics, textures, assetLog };
 }

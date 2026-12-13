@@ -26,7 +26,7 @@ export const DEFAULT_STATE = Object.freeze({
   ringsOpacity: 0,
   litRings: 0,
   ringsX: 0,
-  ringsY: 0.75,
+  ringsY: 0.72,
   ringsScale: 1,
 
   sampler: 0,

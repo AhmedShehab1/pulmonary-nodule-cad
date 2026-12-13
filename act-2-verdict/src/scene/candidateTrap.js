@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { AMBER, CYAN, GREY } from '../../../presentation/shared/constants.js';
+import { AMBER, CYAN, GREY, HEX_AMBER } from '../../../presentation/shared/constants.js';
 import {
   ADDITIVE_BLENDING,
+  createLabel,
   makeMaterial,
   setGroupOpacity,
 } from '../../../presentation/shared/materials.js';
@@ -34,7 +35,7 @@ function createCyanCandidateField() {
     const sinPhi = Math.sqrt(1 - u * u);
     dummy.position.set(
       radius * sinPhi * Math.cos(theta) * 4.9,
-      radius * u * 1.48 + 0.75,
+      radius * u * 1.48 + 0.72,
       radius * sinPhi * Math.sin(theta) * 2.2 - 1.2,
     );
     dummy.scale.setScalar(0.55 + rng() * 0.9);
@@ -92,22 +93,43 @@ function createSingleNoduleSlot(index, totalCount, v2Ceiling) {
   return { slot, litGroup, darkRing };
 }
 
-/**
- * Beat 02 accuracy-trap instanced cyan candidate field paired with the exact
- * validation nodule ring array (`77` nodules, `75` within V2 ceiling) that
- * carries forward into Beats 03 (`48/77`) and 04 (`64/77`).
- */
-export function createCandidateTrap({ totalNodules, v2Ceiling }) {
-  const group = new THREE.Group();
-  const cloud = createCyanCandidateField();
-  const ringsRoot = new THREE.Group();
-
+function populateRingsRoot(ringsRoot, trapMetrics) {
   const slots = [];
-  for (let idx = 0; idx < totalNodules; idx++) {
-    const entry = createSingleNoduleSlot(idx, totalNodules, v2Ceiling);
+  if (!trapMetrics.available) {
+    ringsRoot.add(createLabel('nodule counts: data missing', HEX_AMBER, 3.0));
+    return slots;
+  }
+  for (let idx = 0; idx < trapMetrics.nodulesTotal; idx++) {
+    const entry = createSingleNoduleSlot(idx, trapMetrics.nodulesTotal, trapMetrics.v2Ceiling);
     ringsRoot.add(entry.slot);
     slots.push(entry);
   }
+  return slots;
+}
+
+function syncSlotOpacities(slots, ringsRoot, state) {
+  if (slots.length === 0) {
+    setGroupOpacity(ringsRoot, state.ringsOpacity);
+    return;
+  }
+  const litThreshold = Math.round(state.litRings);
+  for (let idx = 0; idx < slots.length; idx++) {
+    const isLit = idx < litThreshold;
+    setGroupOpacity(slots[idx].litGroup, isLit ? state.ringsOpacity : 0);
+    setGroupOpacity(slots[idx].darkRing, isLit ? 0 : state.ringsOpacity);
+  }
+}
+
+/**
+ * Beat 02 accuracy-trap instanced cyan candidate field paired with the
+ * validation nodule ring array derived from `eval_val.json` that carries
+ * forward into Beats 03 and 04.
+ */
+export function createCandidateTrap({ trapMetrics }) {
+  const group = new THREE.Group();
+  const cloud = createCyanCandidateField();
+  const ringsRoot = new THREE.Group();
+  const slots = populateRingsRoot(ringsRoot, trapMetrics);
   group.add(cloud, ringsRoot);
 
   function update(state, frame) {
@@ -119,15 +141,8 @@ export function createCandidateTrap({ totalNodules, v2Ceiling }) {
     ringsRoot.visible = state.ringsOpacity > 0.005;
     ringsRoot.position.set(state.ringsX, state.ringsY, 0);
     ringsRoot.scale.setScalar(state.ringsScale);
-    if (!ringsRoot.visible) {
-      return;
-    }
-
-    const litThreshold = Math.round(state.litRings);
-    for (let idx = 0; idx < slots.length; idx++) {
-      const isLit = idx < litThreshold;
-      setGroupOpacity(slots[idx].litGroup, isLit ? state.ringsOpacity : 0);
-      setGroupOpacity(slots[idx].darkRing, isLit ? 0 : state.ringsOpacity);
+    if (ringsRoot.visible) {
+      syncSlotOpacities(slots, ringsRoot, state);
     }
   }
 

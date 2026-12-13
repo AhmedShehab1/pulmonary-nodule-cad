@@ -21,24 +21,10 @@ const BEAT_BUILDERS = [
 ];
 
 /**
- * Builds the ordered 9-beat Act II sequence directly from loaded JSON metrics.
+ * Builds the ordered 9-beat Act II sequence directly from loaded JSON metrics
+ * and texture availability flags (rendering explicit `data missing` states if
+ * any source asset failed to load).
  */
-export function buildBeats(metrics) {
-  return BEAT_BUILDERS.map((build) => build(metrics));
-}
-
-export function buildUnavailableBeats() {
-  return [
-    {
-      shortTitle: 'Assets Unavailable',
-      headline: 'Act II — The Verdict',
-      subtitle: 'Serve from the repository root over HTTP or open the offline bundle dist/act-2.html.',
-      metric: 'No recorded Act II JSON loaded (zero hand-typed fallback metrics)',
-      footnote: 'LUNA16 (CC BY 4.0) · LIDC-IDRI (CC BY 3.0) · Research prototype, not a diagnostic tool.',
-      state: { portals: 1 },
-      camera: [0, 1.2, 3.5],
-      lookAt: [0, -1.3, -14],
-      notes: 'Act II reads all numbers dynamically from <code>presentation/assets/act-2/</code>.',
-    },
-  ];
+export function buildBeats(metrics, textures = {}) {
+  return BEAT_BUILDERS.map((build) => build(metrics, textures));
 }

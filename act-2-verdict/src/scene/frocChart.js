@@ -76,8 +76,12 @@ function createFrocFrame(cost) {
     [new THREE.Vector3(LEFT, ceilY, -0.01), new THREE.Vector3(RIGHT, ceilY, -0.01)],
     { color: GREY, baseOpacity: 0.45, dashLength: 0.14 },
   );
-  const ceilTag = createLabel(`V2 ceiling (${cost.testCeiling}/${cost.testTotal} test · ${cost.valCeiling}/${cost.valTotal} val)`, HEX_GREY, 2.9);
-  ceilTag.position.set(-1.75, ceilY + 0.2, 0);
+  const ceilTag = createLabel(
+    `V2 ceiling (${cost.testCeiling}/${cost.testTotal} test · ${cost.valCeiling}/${cost.valTotal} val)`,
+    HEX_GREY,
+    2.9,
+  );
+  ceilTag.position.set(-1.72, ceilY + 0.2, 0);
 
   frame.add(xTitle, valAxisLabel, testAxisLabel, ceilLine, ceilTag);
   return frame;
@@ -91,7 +95,7 @@ function createValCurve(cost) {
   group.add(createDashedPolyline(points, { color: GREY, baseOpacity: 0.85, dashLength: 0.14 }));
 
   const markerGeom = new THREE.OctahedronGeometry(0.055, 0);
-  cost.valFroc.forEach((pt, idx) => {
+  cost.valFroc.forEach((_, idx) => {
     const marker = new THREE.Mesh(
       markerGeom,
       makeMaterial(THREE.MeshBasicMaterial, { color: GREY, ...ADDITIVE_BLENDING }, 0.9),
@@ -114,7 +118,7 @@ function createTestCurve(cost) {
   );
   const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.2);
   const tube = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 64, 0.022, 10, false),
+    new THREE.TubeGeometry(curve, 56, 0.022, 10, false),
     makeMaterial(THREE.MeshStandardMaterial, { color: CYAN, emissive: CYAN, emissiveIntensity: 1.5 }, 0.98),
   );
   group.add(tube);
@@ -173,17 +177,26 @@ function createOperatingMarker(cost) {
 }
 
 /**
- * Beat 06 glowing FROC chart (`x = false alarms / scan`, log scale `0.5–8`;
- * `y = nodules found` for validation `/77` and held-out test `/105`) with
- * highlighted operating-point marker at the validation-fixed threshold.
+ * Beat 06 glowing FROC chart (`x = false alarms / scan`, log scale; `y = nodules
+ * found` for validation and held-out test) with highlighted operating-point
+ * marker at the validation-fixed threshold.
  */
 export function createFrocChart({ costMetrics }) {
   const group = new THREE.Group();
+  if (!costMetrics.available) {
+    const missing = createLabel('FROC curve: data missing', HEX_AMBER, 3.2);
+    missing.position.set(0, (BOTTOM + TOP) / 2, 0);
+    group.add(missing);
+    return {
+      group,
+      update: (state) => setGroupOpacity(group, state.froc),
+    };
+  }
+
   const frame = createFrocFrame(costMetrics);
   const valCurve = createValCurve(costMetrics);
   const testCurve = createTestCurve(costMetrics);
   const opMarker = createOperatingMarker(costMetrics);
-
   group.add(frame, valCurve, testCurve, opMarker);
 
   function update(state) {

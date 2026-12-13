@@ -1,5 +1,4 @@
 const CONV_KERNEL_VOXELS = 27;
-const DEFAULT_INPUT_SHAPE = Object.freeze([32, 48, 48]);
 const SUBSET0_PILOT = Object.freeze({
   label: 'pilot, not recorded',
   noiseFound: 14,
@@ -7,17 +6,61 @@ const SUBSET0_PILOT = Object.freeze({
   total: 17,
 });
 
+function isFiniteNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function readPath(root, dotPath) {
+  let cursor = root;
+  for (const key of dotPath.split('.')) {
+    if (cursor == null) {
+      return undefined;
+    }
+    cursor = cursor[key];
+  }
+  return cursor;
+}
+
+function extractNumbers(root, pathMap) {
+  const result = {};
+  for (const [key, dotPath] of Object.entries(pathMap)) {
+    const value = readPath(root, dotPath);
+    if (!isFiniteNumber(value)) {
+      return null;
+    }
+    result[key] = value;
+  }
+  return result;
+}
+
 function countConvBlockParams(inChannels, outChannels) {
   const conv1 = inChannels * outChannels * CONV_KERNEL_VOXELS + outChannels;
   const conv2 = outChannels * outChannels * CONV_KERNEL_VOXELS + outChannels;
   return conv1 + conv2;
 }
 
+function isDivisibleBy16(dim) {
+  return Number.isInteger(dim) && dim > 0 && dim % 16 === 0;
+}
+
+function resolveInputShape(cropsMeta) {
+  const dims = extractNumbers(cropsMeta, {
+    centerIdx: 'atlas_layout.center_depth_index',
+    height: 'atlas_layout.tile_height',
+    width: 'atlas_layout.tile_width',
+  });
+  if (!dims) {
+    return null;
+  }
+  const shape = [dims.centerIdx * 2, dims.height, dims.width];
+  return shape.every(isDivisibleBy16) ? shape : null;
+}
+
 /**
  * Counts trainable parameters for `NoduleClassifier3D(in_channels=1, conv_channels,
- * input_shape=(32, 48, 48))` directly from `src/pulmonary_cad/models/classifier.py`.
+ * input_shape)` directly from `src/pulmonary_cad/models/classifier.py`.
  */
-export function countClassifierParams(convChannels, inputShape = DEFAULT_INPUT_SHAPE) {
+export function countClassifierParams(convChannels, inputShape) {
   const [depth, height, width] = inputShape;
   const tailBatchNorm = 2;
   const blockSpecs = [
@@ -41,191 +84,268 @@ export function countClassifierParams(convChannels, inputShape = DEFAULT_INPUT_S
   };
 }
 
-function resolveModelMetrics(winnerSummary) {
-  const convChannels = Number(winnerSummary.config.conv_channels);
-  const recordedParams = winnerSummary.trainable_params ?? winnerSummary.model?.trainable_params;
-  const breakdown = countClassifierParams(convChannels);
-  const isRecorded = Number.isFinite(recordedParams);
+function resolveModelMetrics(winner, cropsMeta) {
+  const convChannels = readPath(winner, 'runSummary.config.conv_channels');
+  const inputShape = resolveInputShape(cropsMeta);
+  if (!isFiniteNumber(convChannels) || !inputShape) {
+    return { available: false };
+  }
+  const recordedParams =
+    readPath(winner, 'runSummary.trainable_params') ?? readPath(winner, 'runSummary.model.trainable_params');
+  const breakdown = countClassifierParams(convChannels, inputShape);
+  const isRecorded = isFiniteNumber(recordedParams);
   return {
+    available: true,
     convChannels,
-    paramCount: isRecorded ? Number(recordedParams) : breakdown.total,
+    inputShape,
+    paramCount: isRecorded ? recordedParams : breakdown.total,
     countedFromClass: !isRecorded,
     breakdown,
   };
 }
 
+const TRAP_FIELDS = Object.freeze({
+  accuracyPct: 'evalVal.at_threshold_0_5.accuracy_trap_context.accuracy_pct',
+  chosenAccuracyPct: 'evalVal.at_chosen_threshold.accuracy_trap_context.accuracy_pct',
+  chosenThreshold: 'evalVal.at_chosen_threshold.threshold',
+  nodulesFound: 'evalVal.at_threshold_0_5.nodules.found',
+  nodulesTotal: 'evalVal.at_threshold_0_5.nodules.total',
+  v2Ceiling: 'evalVal.at_threshold_0_5.nodules.v2_ceiling',
+  valCandidates: 'evalVal.data.candidates',
+  valPositives: 'evalVal.data.positives',
+  valNegatives: 'evalVal.data.negatives',
+  valScans: 'evalVal.data.scans',
+  trainPositives: 'runSummary.data.train.positive_count',
+  trainNegatives: 'runSummary.data.train.negative_count',
+});
+
 function buildTrapMetrics(unbalanced) {
-  const at05 = unbalanced.evalVal.at_threshold_0_5;
-  const atChosen = unbalanced.evalVal.at_chosen_threshold;
-  const valData = unbalanced.evalVal.data;
-  const trainData = unbalanced.runSummary.data.train;
+  const values = extractNumbers(unbalanced, TRAP_FIELDS);
+  if (!values) {
+    return { available: false };
+  }
+  return { available: true, runName: unbalanced.runName, ...values };
+}
+
+const BALANCE_FIELDS = Object.freeze({
+  ratio: 'runSummary.config.balance_ratio',
+  bestEpoch: 'runSummary.best.epoch',
+  trainPositives: 'runSummary.data.train.positive_count',
+  nodulesFound: 'evalVal.at_chosen_threshold.nodules.found',
+  nodulesTotal: 'evalVal.at_chosen_threshold.nodules.total',
+  v2Ceiling: 'evalVal.at_chosen_threshold.nodules.v2_ceiling',
+  candidateRecall: 'evalVal.at_chosen_threshold.candidate_recall',
+  fpPerScan: 'evalVal.at_chosen_threshold.fp_per_scan',
+  curveThreshold: 'evalVal.at_threshold_0_5.threshold',
+  maxFpPerScan: 'evalVal.threshold_rule.max_fp_per_scan',
+});
+
+function isValidCurveEpoch(ep) {
+  return Boolean(extractNumbers(ep, { e: 'epoch', tr: 'train.recall', va: 'val.recall' }));
+}
+
+function hasValidCurveEpochs(epochs) {
+  return Array.isArray(epochs) && epochs.length > 0 && epochs.every(isValidCurveEpoch);
+}
+
+function buildCurveSummary(rawEpochs, targetBest) {
+  const lastEpoch = rawEpochs[rawEpochs.length - 1];
+  const bestRow = rawEpochs.find((ep) => ep.epoch === targetBest) || lastEpoch;
   return {
-    runName: unbalanced.runName,
-    accuracyPct: Number(at05.accuracy_trap_context.accuracy_pct),
-    chosenAccuracyPct: Number(atChosen.accuracy_trap_context.accuracy_pct),
-    chosenThreshold: Number(atChosen.threshold),
-    nodulesFound: Number(at05.nodules.found),
-    nodulesTotal: Number(at05.nodules.total),
-    v2Ceiling: Number(at05.nodules.v2_ceiling),
-    valCandidates: Number(valData.candidates),
-    valPositives: Number(valData.positives),
-    valNegatives: Number(valData.negatives),
-    valScans: Number(valData.scans),
-    trainPositives: Number(trainData.positive_count),
-    trainNegatives: Number(trainData.negative_count),
+    epochsCount: rawEpochs.length,
+    lastTrainRecall: lastEpoch.train.recall,
+    lastValRecall: lastEpoch.val.recall,
+    bestValRecall: bestRow.val.recall,
+    curveEpochs: rawEpochs,
   };
 }
 
 function buildBalanceMetrics(balancedOnly) {
-  const atChosen = balancedOnly.evalVal.at_chosen_threshold;
-  const summary = balancedOnly.runSummary;
-  const curveEpochs = balancedOnly.curves.epochs;
-  const lastEpoch = curveEpochs[curveEpochs.length - 1];
-  const bestEpoch = Number(summary.best.epoch);
-  const bestCurveEpoch = curveEpochs.find((ep) => ep.epoch === bestEpoch) || lastEpoch;
+  const noduleFields = extractNumbers(balancedOnly, BALANCE_FIELDS);
+  const rawEpochs = readPath(balancedOnly, 'curves.epochs');
+  const nodulesAvailable = Boolean(noduleFields);
+  const curvesAvailable = hasValidCurveEpochs(rawEpochs);
+  if (!nodulesAvailable && !curvesAvailable) {
+    return { available: false, nodulesAvailable: false, curvesAvailable: false };
+  }
+  const targetBest = nodulesAvailable ? noduleFields.bestEpoch : rawEpochs[rawEpochs.length - 1].epoch;
+  const curveFields = curvesAvailable ? buildCurveSummary(rawEpochs, targetBest) : {};
+  const runInfo = nodulesAvailable ? { runName: balancedOnly.runName, ...noduleFields } : {};
   return {
-    runName: balancedOnly.runName,
-    ratio: Number(summary.config.balance_ratio),
-    epochsCount: curveEpochs.length,
-    bestEpoch,
-    trainPositives: Number(summary.data.train.positive_count),
-    nodulesFound: Number(atChosen.nodules.found),
-    nodulesTotal: Number(atChosen.nodules.total),
-    v2Ceiling: Number(atChosen.nodules.v2_ceiling),
-    candidateRecall: Number(atChosen.candidate_recall),
-    fpPerScan: Number(atChosen.fp_per_scan),
-    lastTrainRecall: Number(lastEpoch.train.recall),
-    lastValRecall: Number(lastEpoch.val.recall),
-    bestValRecall: Number(bestCurveEpoch.val.recall),
-    curveEpochs,
+    ...runInfo,
+    ...curveFields,
+    nodulesAvailable,
+    curvesAvailable,
+    available: nodulesAvailable && curvesAvailable,
   };
+}
+
+const AUG_FIELDS = Object.freeze({
+  scale: 'balanced_aug_nonoise_s1.runSummary.config.augment_scale',
+  offset: 'balanced_aug_nonoise_s1.runSummary.config.augment_offset',
+  noiseHu: 'balanced_aug_s1.runSummary.config.augment_noise',
+  total: 'balanced_aug_nonoise_s1.evalVal.at_chosen_threshold.nodules.total',
+  v2Ceiling: 'balanced_aug_nonoise_s1.evalVal.at_chosen_threshold.nodules.v2_ceiling',
+  valScans: 'balanced_aug_nonoise_s1.evalVal.data.scans',
+  nonoiseS1: 'balanced_aug_nonoise_s1.evalVal.at_chosen_threshold.nodules.found',
+  nonoiseS2: 'balanced_aug_nonoise_s2.evalVal.at_chosen_threshold.nodules.found',
+  nonoiseS1CandRecall: 'balanced_aug_nonoise_s1.evalVal.at_chosen_threshold.candidate_recall',
+  nonoiseS2CandRecall: 'balanced_aug_nonoise_s2.evalVal.at_chosen_threshold.candidate_recall',
+  noiseS1: 'balanced_aug_s1.evalVal.at_chosen_threshold.nodules.found',
+  noiseS2: 'balanced_aug_s2.evalVal.at_chosen_threshold.nodules.found',
+  noiseS1CandRecall: 'balanced_aug_s1.evalVal.at_chosen_threshold.candidate_recall',
+  noiseS2CandRecall: 'balanced_aug_s2.evalVal.at_chosen_threshold.candidate_recall',
+  e30Epochs: 'winner.runSummary.config.epochs',
+  e30BestEpoch: 'winner.runSummary.best.epoch',
+  e30Found: 'winner.evalVal.at_chosen_threshold.nodules.found',
+  e30CandRecall: 'winner.evalVal.at_chosen_threshold.candidate_recall',
+});
+
+function hasAugBooleans(runs) {
+  const flip = readPath(runs, 'balanced_aug_nonoise_s1.runSummary.config.augment_flip');
+  const rotate = readPath(runs, 'balanced_aug_nonoise_s1.runSummary.config.augment_rotate');
+  return typeof flip === 'boolean' && typeof rotate === 'boolean';
 }
 
 function buildAugmentMetrics(runs) {
-  const nnS1 = runs.balanced_aug_nonoise_s1;
-  const nnS2 = runs.balanced_aug_nonoise_s2;
-  const nS1 = runs.balanced_aug_s1;
-  const nS2 = runs.balanced_aug_s2;
-  const winner = runs.winner;
-  const cfg = nnS1.runSummary.config;
+  const values = extractNumbers(runs, AUG_FIELDS);
+  if (!values || !hasAugBooleans(runs)) {
+    return { available: false };
+  }
+  const cfg = runs.balanced_aug_nonoise_s1.runSummary.config;
   return {
-    flip: Boolean(cfg.augment_flip),
-    rotate: Boolean(cfg.augment_rotate),
-    scale: Number(cfg.augment_scale),
-    offset: Number(cfg.augment_offset),
-    noiseHu: Number(nS1.runSummary.config.augment_noise),
-    total: Number(nnS1.evalVal.at_chosen_threshold.nodules.total),
-    v2Ceiling: Number(nnS1.evalVal.at_chosen_threshold.nodules.v2_ceiling),
-    valScans: Number(nnS1.evalVal.data.scans),
-    nonoiseS1: Number(nnS1.evalVal.at_chosen_threshold.nodules.found),
-    nonoiseS2: Number(nnS2.evalVal.at_chosen_threshold.nodules.found),
-    nonoiseS1CandRecall: Number(nnS1.evalVal.at_chosen_threshold.candidate_recall),
-    nonoiseS2CandRecall: Number(nnS2.evalVal.at_chosen_threshold.candidate_recall),
-    noiseS1: Number(nS1.evalVal.at_chosen_threshold.nodules.found),
-    noiseS2: Number(nS2.evalVal.at_chosen_threshold.nodules.found),
-    noiseS1CandRecall: Number(nS1.evalVal.at_chosen_threshold.candidate_recall),
-    noiseS2CandRecall: Number(nS2.evalVal.at_chosen_threshold.candidate_recall),
-    e30Epochs: Number(winner.runSummary.config.epochs),
-    e30BestEpoch: Number(winner.runSummary.best.epoch),
-    e30Found: Number(winner.evalVal.at_chosen_threshold.nodules.found),
-    e30CandRecall: Number(winner.evalVal.at_chosen_threshold.candidate_recall),
+    available: true,
+    flip: cfg.augment_flip,
+    rotate: cfg.augment_rotate,
+    ...values,
     runNames: {
-      nonoiseS1: nnS1.runName,
-      nonoiseS2: nnS2.runName,
-      noiseS1: nS1.runName,
-      noiseS2: nS2.runName,
-      winner: winner.runName,
+      nonoiseS1: runs.balanced_aug_nonoise_s1.runName,
+      nonoiseS2: runs.balanced_aug_nonoise_s2.runName,
+      noiseS1: runs.balanced_aug_s1.runName,
+      noiseS2: runs.balanced_aug_s2.runName,
+      winner: runs.winner.runName,
     },
   };
 }
 
-function buildCostAndVerdictMetrics(winner, cropsMeta) {
-  const valAt = winner.evalVal.at_chosen_threshold;
-  const testAt = winner.evalTest.at_chosen_threshold;
-  const protagTest = winner.evalTest.protagonist;
-  const failCrop = cropsMeta.failure_case;
-  const protagCrop = cropsMeta.protagonist;
-  const threshold = Number(cropsMeta.threshold);
+function isValidFrocPoint(pt) {
+  return Boolean(extractNumbers(pt, { fp: 'target_fp_per_scan', n: 'nodules_found', r: 'nodule_recall' }));
+}
 
+function isValidFrocList(froc) {
+  return Array.isArray(froc) && froc.length > 0 && froc.every(isValidFrocPoint);
+}
+
+const COST_FIELDS = Object.freeze({
+  threshold: 'cropsMeta.threshold',
+  targetFpBudget: 'winner.evalVal.threshold_rule.max_fp_per_scan',
+  valScans: 'winner.evalVal.data.scans',
+  valFound: 'winner.evalVal.at_chosen_threshold.nodules.found',
+  valTotal: 'winner.evalVal.at_chosen_threshold.nodules.total',
+  valCeiling: 'winner.evalVal.at_chosen_threshold.nodules.v2_ceiling',
+  valFpPerScan: 'winner.evalVal.at_chosen_threshold.fp_per_scan',
+  valFpCount: 'winner.evalVal.at_chosen_threshold.confusion.fp',
+  valPrecision: 'winner.evalVal.at_chosen_threshold.precision',
+  testScans: 'winner.evalTest.data.scans',
+  testFound: 'winner.evalTest.at_chosen_threshold.nodules.found',
+  testTotal: 'winner.evalTest.at_chosen_threshold.nodules.total',
+  testCeiling: 'winner.evalTest.at_chosen_threshold.nodules.v2_ceiling',
+  testFpPerScan: 'winner.evalTest.at_chosen_threshold.fp_per_scan',
+  testFpCount: 'winner.evalTest.at_chosen_threshold.confusion.fp',
+  testPrecision: 'winner.evalTest.at_chosen_threshold.precision',
+});
+
+function hasBothFrocCurves(valFroc, testFroc) {
+  return isValidFrocList(valFroc) && isValidFrocList(testFroc);
+}
+
+function buildCostMetrics(winner, cropsMeta) {
+  const values = extractNumbers({ winner, cropsMeta }, COST_FIELDS);
+  const valFroc = readPath(winner, 'evalVal.froc');
+  const testFroc = readPath(winner, 'evalTest.froc');
+  if (!values || !hasBothFrocCurves(valFroc, testFroc)) {
+    return { available: false };
+  }
+  return { available: true, runName: winner.runName, ...values, valFroc, testFroc };
+}
+
+const VERDICT_FIELDS = Object.freeze({
+  threshold: 'cropsMeta.threshold',
+  testScans: 'winner.evalTest.data.scans',
+  testFound: 'winner.evalTest.at_chosen_threshold.nodules.found',
+  testTotal: 'winner.evalTest.at_chosen_threshold.nodules.total',
+  testCeiling: 'winner.evalTest.at_chosen_threshold.nodules.v2_ceiling',
+  testRecall: 'winner.evalTest.at_chosen_threshold.nodules.recall',
+  valRecall: 'winner.evalVal.at_chosen_threshold.nodules.recall',
+  valFound: 'winner.evalVal.at_chosen_threshold.nodules.found',
+  valTotal: 'winner.evalVal.at_chosen_threshold.nodules.total',
+  recallWithinCeiling: 'winner.evalTest.at_chosen_threshold.nodules.recall_within_ceiling',
+  candidateRecall: 'winner.evalTest.at_chosen_threshold.candidate_recall',
+  fpPerScan: 'winner.evalTest.at_chosen_threshold.fp_per_scan',
+  auc: 'winner.evalTest.auc',
+  protagDiameterMm: 'cropsMeta.protagonist.diameter_mm',
+  protagScore: 'cropsMeta.protagonist.score',
+  protagScanCandidates: 'winner.evalTest.protagonist.candidates_total',
+  protagScanPositives: 'winner.evalTest.protagonist.positives',
+  protagScanFalseAlarms: 'winner.evalTest.protagonist.false_positives_at_threshold',
+});
+
+function buildVerdictMetrics(winner, cropsMeta) {
+  const values = extractNumbers({ winner, cropsMeta }, VERDICT_FIELDS);
+  const protagFound = readPath(cropsMeta, 'protagonist.found');
+  if (!values || typeof protagFound !== 'boolean') {
+    return { available: false };
+  }
+  return { available: true, runName: winner.runName, protagFound, ...values };
+}
+
+const MISSED_FIELDS = Object.freeze({
+  diameterMm: 'cropsMeta.failure_case.diameter_mm',
+  score: 'cropsMeta.failure_case.score',
+  threshold: 'cropsMeta.failure_case.threshold',
+  scanOrdinal: 'cropsMeta.failure_case.scan_ordinal',
+  matchedPositives: 'cropsMeta.failure_case.matched_positive_candidates',
+  testCeiling: 'winner.evalTest.at_chosen_threshold.nodules.v2_ceiling',
+  testFound: 'winner.evalTest.at_chosen_threshold.nodules.found',
+  testTotal: 'winner.evalTest.at_chosen_threshold.nodules.total',
+});
+
+function buildMissedMetrics(winner, cropsMeta) {
+  const values = extractNumbers({ winner, cropsMeta }, MISSED_FIELDS);
+  if (!values) {
+    return { available: false };
+  }
   return {
-    cost: {
-      runName: winner.runName,
-      threshold,
-      targetFpBudget: Number(winner.evalVal.threshold_rule.max_fp_per_scan),
-      valScans: Number(winner.evalVal.data.scans),
-      valFound: Number(valAt.nodules.found),
-      valTotal: Number(valAt.nodules.total),
-      valCeiling: Number(valAt.nodules.v2_ceiling),
-      valFpPerScan: Number(valAt.fp_per_scan),
-      valFpCount: Number(valAt.confusion.fp),
-      valPrecision: Number(valAt.precision),
-      valFroc: winner.evalVal.froc,
-      testScans: Number(winner.evalTest.data.scans),
-      testFound: Number(testAt.nodules.found),
-      testTotal: Number(testAt.nodules.total),
-      testCeiling: Number(testAt.nodules.v2_ceiling),
-      testFpPerScan: Number(testAt.fp_per_scan),
-      testFpCount: Number(testAt.confusion.fp),
-      testPrecision: Number(testAt.precision),
-      testFroc: winner.evalTest.froc,
-    },
-    verdict: {
-      runName: winner.runName,
-      threshold,
-      testScans: Number(winner.evalTest.data.scans),
-      testFound: Number(testAt.nodules.found),
-      testTotal: Number(testAt.nodules.total),
-      testCeiling: Number(testAt.nodules.v2_ceiling),
-      testRecall: Number(testAt.nodules.recall),
-      valRecall: Number(valAt.nodules.recall),
-      valFound: Number(valAt.nodules.found),
-      valTotal: Number(valAt.nodules.total),
-      recallWithinCeiling: Number(testAt.nodules.recall_within_ceiling),
-      candidateRecall: Number(testAt.candidate_recall),
-      fpPerScan: Number(testAt.fp_per_scan),
-      auc: Number(winner.evalTest.auc),
-      protagDiameterMm: Number(protagCrop.diameter_mm),
-      protagScore: Number(protagCrop.score),
-      protagFound: Boolean(protagCrop.found),
-      protagScanCandidates: Number(protagTest.candidates_total),
-      protagScanPositives: Number(protagTest.positives),
-      protagScanFalseAlarms: Number(protagTest.false_positives_at_threshold),
-    },
-    missed: {
-      diameterMm: Number(failCrop.diameter_mm),
-      score: Number(failCrop.score),
-      threshold: Number(failCrop.threshold),
-      scanOrdinal: Number(failCrop.scan_ordinal),
-      matchedPositives: Number(failCrop.matched_positive_candidates),
-      reachableMisses: Number(testAt.nodules.v2_ceiling) - Number(testAt.nodules.found),
-      unreachableNodules: Number(testAt.nodules.total) - Number(testAt.nodules.v2_ceiling),
-      huWindow: cropsMeta.hu_window,
-    },
+    available: true,
+    diameterMm: values.diameterMm,
+    score: values.score,
+    threshold: values.threshold,
+    scanOrdinal: values.scanOrdinal,
+    matchedPositives: values.matchedPositives,
+    testCeiling: values.testCeiling,
+    reachableMisses: values.testCeiling - values.testFound,
+    unreachableNodules: values.testTotal - values.testCeiling,
+    huWindow: cropsMeta.hu_window,
   };
-}
-
-function hasLoadedAct2Data(loaded) {
-  return Boolean(loaded?.runs && loaded?.cropsMeta);
 }
 
 /**
  * Transforms raw loaded Act II JSON files into the structured metrics model
- * consumed by all 9 beats and 3D chart scenes. Zero hand-typed run metrics.
+ * consumed by all 9 beats and 3D chart scenes. Any missing source file or
+ * non-finite field marks its section `available: false` without fallback values.
  */
 export function buildAct2Metrics(loaded) {
-  if (!hasLoadedAct2Data(loaded)) {
-    return null;
-  }
-  const { runs, cropsMeta } = loaded;
-  const { cost, verdict, missed } = buildCostAndVerdictMetrics(runs.winner, cropsMeta);
+  const runs = loaded?.runs || {};
+  const cropsMeta = loaded?.cropsMeta || null;
+  const winner = runs.winner || null;
   return {
-    model: resolveModelMetrics(runs.winner.runSummary),
+    model: resolveModelMetrics(winner, cropsMeta),
     trap: buildTrapMetrics(runs.unbalanced_baseline_s1),
     balance: buildBalanceMetrics(runs.balanced_only_s1),
     aug: buildAugmentMetrics(runs),
     pilot: SUBSET0_PILOT,
-    cost,
-    verdict,
-    missed,
+    cost: buildCostMetrics(winner, cropsMeta),
+    verdict: buildVerdictMetrics(winner, cropsMeta),
+    missed: buildMissedMetrics(winner, cropsMeta),
   };
 }

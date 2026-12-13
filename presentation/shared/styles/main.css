@@ -71,6 +71,14 @@ body.idle {
   color: var(--cy);
 }
 
+#m.data-missing {
+  display: inline-block;
+  padding: 4px 10px;
+  border: 1px dashed var(--am);
+  border-radius: 4px;
+  color: var(--am);
+}
+
 #f {
   position: fixed;
   left: 0;
