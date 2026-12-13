@@ -60,6 +60,28 @@ function computeRingPosition(index, totalCount) {
   };
 }
 
+/**
+ * Missed-nodule cue: two concentric dashed rings (reads as a thicker stroke at
+ * 1080p) drawn with normal blending above the additive candidate cloud so the
+ * amber dashes stay amber instead of washing out to white.
+ */
+function createMissedRing(color) {
+  const ring = new THREE.Group();
+  for (const radius of [0.145, 0.151]) {
+    const dashes = createDashedRing({
+      radius,
+      segments: 12,
+      color,
+      baseOpacity: 0.95,
+      dashRatio: 0.5,
+      additive: false,
+    });
+    dashes.renderOrder = 5;
+    ring.add(dashes);
+  }
+  return ring;
+}
+
 function createSingleNoduleSlot(index, totalCount, v2Ceiling) {
   const slot = new THREE.Group();
   const pos = computeRingPosition(index, totalCount);
@@ -81,13 +103,7 @@ function createSingleNoduleSlot(index, totalCount, v2Ceiling) {
   const litGroup = new THREE.Group();
   litGroup.add(solidRing, coreDot);
 
-  const darkRing = createDashedRing({
-    radius: 0.145,
-    segments: 12,
-    color: isReachable ? AMBER : GREY,
-    baseOpacity: isReachable ? 0.34 : 0.26,
-    dashRatio: 0.5,
-  });
+  const darkRing = createMissedRing(isReachable ? AMBER : GREY);
 
   slot.add(litGroup, darkRing);
   return { slot, litGroup, darkRing };

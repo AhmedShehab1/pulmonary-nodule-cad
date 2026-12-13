@@ -1,7 +1,7 @@
 export function createBeat02(m) {
   const t = m.trap;
   const baseState = {
-    trapCloud: 1,
+    trapCloud: 0.42,
     ringsOpacity: 1,
     litRings: 0,
     ringsX: 0,

@@ -22,6 +22,8 @@ const BOTTOM = -0.18;
 const TOP = 2.02;
 const MIN_RECALL = 0.5;
 const MAX_RECALL = 1.0;
+const Y_TICK_COUNT = 5;
+const LEGEND_X = LEFT + 0.22;
 
 function mapFpToX(fpPerScan) {
   const logMin = Math.log2(0.5);
@@ -35,6 +37,75 @@ function mapRecallToY(recall) {
   return BOTTOM + frac * (TOP - BOTTOM);
 }
 
+function createLineSegments(verts, color, opacity) {
+  return new THREE.LineSegments(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)),
+    makeMaterial(THREE.LineBasicMaterial, { color }, opacity),
+  );
+}
+
+function createXAxisTicks() {
+  const ticks = new THREE.Group();
+  for (const tick of FROC_FP_TICKS) {
+    const x = mapFpToX(tick);
+    ticks.add(createLineSegments([x, BOTTOM, -0.02, x, TOP, -0.02], GREY, 0.22));
+    const label = createLabel(String(tick), HEX_GREY, 1.7);
+    label.position.set(x, BOTTOM - 0.22, 0);
+    ticks.add(label);
+  }
+  const title = createLabel('false alarms per scan (log scale)', HEX_GREY, 2.55);
+  title.position.set(0, BOTTOM - 0.5, 0);
+  ticks.add(title);
+  return ticks;
+}
+
+/**
+ * Percentage ticks on the left axis. The lowest tick sits on the x axis so the
+ * truncated start (`MIN_RECALL`, not 0%) is explicit.
+ */
+function createYAxisTicks() {
+  const ticks = new THREE.Group();
+  for (let step = 0; step <= Y_TICK_COUNT; step++) {
+    const recall = MIN_RECALL + (step * (MAX_RECALL - MIN_RECALL)) / Y_TICK_COUNT;
+    const y = mapRecallToY(recall);
+    if (step > 0) {
+      ticks.add(createLineSegments([LEFT, y, -0.03, RIGHT, y, -0.03], GREY, 0.12));
+    }
+    const label = createLabel(`${Math.round(recall * 100)}%`, HEX_GREY, 1.7);
+    label.position.set(LEFT - 0.34, y, 0);
+    ticks.add(label);
+  }
+  const title = createLabel('nodules found', HEX_GREY, 2.0);
+  title.position.set(LEFT - 0.2, TOP + 0.2, 0);
+  ticks.add(title);
+  return ticks;
+}
+
+function createLegendEntry({ y, sample, text, color }) {
+  const entry = new THREE.Group();
+  const label = createLabel(text, color, 2.3);
+  label.center.set(0, 0.5);
+  label.position.set(LEGEND_X + 0.55, y, 0);
+  entry.add(sample, label);
+  return entry;
+}
+
+function createLegend(cost) {
+  const legend = new THREE.Group();
+  const testY = TOP - 0.18;
+  const valY = TOP - 0.42;
+  const solidSample = createLineSegments([LEGEND_X, testY, 0, LEGEND_X + 0.4, testY, 0], CYAN, 1);
+  const dashedSample = createDashedPolyline(
+    [new THREE.Vector3(LEGEND_X, valY, 0), new THREE.Vector3(LEGEND_X + 0.4, valY, 0)],
+    { color: GREY, baseOpacity: 0.95, dashLength: 0.06 },
+  );
+  legend.add(
+    createLegendEntry({ y: testY, sample: solidSample, text: `solid = held-out test (/${cost.testTotal})`, color: HEX_CYAN }),
+    createLegendEntry({ y: valY, sample: dashedSample, text: `dashed = validation (/${cost.valTotal})`, color: HEX_GREY }),
+  );
+  return legend;
+}
+
 function createFrocFrame(cost) {
   const frame = new THREE.Group();
   const axisVerts = [
@@ -42,48 +113,7 @@ function createFrocFrame(cost) {
     LEFT, BOTTOM, 0, LEFT, TOP, 0,
     RIGHT, BOTTOM, 0, RIGHT, TOP, 0,
   ];
-  frame.add(
-    new THREE.LineSegments(
-      new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(axisVerts, 3)),
-      makeMaterial(THREE.LineBasicMaterial, { color: GREY }, 0.55),
-    ),
-  );
-
-  for (const tick of FROC_FP_TICKS) {
-    const x = mapFpToX(tick);
-    const gridVerts = [x, BOTTOM, -0.02, x, TOP, -0.02];
-    frame.add(
-      new THREE.LineSegments(
-        new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(gridVerts, 3)),
-        makeMaterial(THREE.LineBasicMaterial, { color: GREY }, 0.22),
-      ),
-    );
-    const label = createLabel(String(tick), HEX_GREY, 1.7);
-    label.position.set(x, BOTTOM - 0.22, 0);
-    frame.add(label);
-  }
-
-  const xTitle = createLabel('false alarms per scan (log scale)', HEX_GREY, 2.55);
-  xTitle.position.set(0, BOTTOM - 0.5, 0);
-
-  const valAxisLabel = createLabel(`val / ${cost.valTotal}`, HEX_GREY, 1.95);
-  valAxisLabel.position.set(LEFT - 0.56, TOP + 0.18, 0);
-  const testAxisLabel = createLabel(`test / ${cost.testTotal}`, HEX_CYAN, 2.05);
-  testAxisLabel.position.set(RIGHT + 0.58, TOP + 0.18, 0);
-
-  const ceilY = mapRecallToY(cost.testCeiling / cost.testTotal);
-  const ceilLine = createDashedPolyline(
-    [new THREE.Vector3(LEFT, ceilY, -0.01), new THREE.Vector3(RIGHT, ceilY, -0.01)],
-    { color: GREY, baseOpacity: 0.45, dashLength: 0.14 },
-  );
-  const ceilTag = createLabel(
-    `V2 ceiling (${cost.testCeiling}/${cost.testTotal} test · ${cost.valCeiling}/${cost.valTotal} val)`,
-    HEX_GREY,
-    2.9,
-  );
-  ceilTag.position.set(-1.72, ceilY + 0.2, 0);
-
-  frame.add(xTitle, valAxisLabel, testAxisLabel, ceilLine, ceilTag);
+  frame.add(createLineSegments(axisVerts, GREY, 0.55), createXAxisTicks(), createYAxisTicks(), createLegend(cost));
   return frame;
 }
 
@@ -138,11 +168,7 @@ function createTestCurve(cost) {
   return group;
 }
 
-function createOperatingMarker(cost) {
-  const group = new THREE.Group();
-  const testX = mapFpToX(cost.testFpPerScan);
-  const testY = mapRecallToY(cost.testFound / cost.testTotal);
-
+function createTestOperatingPoint(testX, testY) {
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.13, 0.02, 12, 40),
     makeMaterial(THREE.MeshStandardMaterial, { color: AMBER, emissive: AMBER, emissiveIntensity: 1.55 }, 0.98),
@@ -156,23 +182,46 @@ function createOperatingMarker(cost) {
     [new THREE.Vector3(testX, BOTTOM, 0.06), new THREE.Vector3(testX, testY - 0.14, 0.06)],
     { color: AMBER, baseOpacity: 0.72, dashLength: 0.1 },
   );
+  return [ring, brackets, dropLine];
+}
 
+/**
+ * Labels the held-out operating point as the validation-fixed threshold, with
+ * a short leader from the tag down to the marker.
+ */
+function createFixedThresholdTag(cost, testX, testY) {
+  const tagY = TOP + 0.42;
   const tag = createLabel(
-    `fixed t=${cost.threshold.toFixed(3)} → ${cost.testFound}/${cost.testTotal} @ ${cost.testFpPerScan.toFixed(2)}`,
+    `${cost.testFound}/${cost.testTotal} · fixed threshold from validation (t=${cost.threshold.toFixed(3)})`,
     HEX_AMBER,
-    3.25,
+    3.3,
   );
-  tag.position.set(testX - 0.1, TOP + 0.42, 0.1);
+  tag.position.set(testX, tagY, 0.1);
+  const leader = createDashedPolyline(
+    [new THREE.Vector3(testX, tagY - 0.14, 0.08), new THREE.Vector3(testX, testY + 0.22, 0.08)],
+    { color: AMBER, baseOpacity: 0.8, dashLength: 0.06 },
+  );
+  return [tag, leader];
+}
 
-  const valX = mapFpToX(cost.valFpPerScan);
-  const valY = mapRecallToY(cost.valFound / cost.valTotal);
+function createValOperatingRing(cost) {
   const valRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.09, 0.016, 10, 32),
     makeMaterial(THREE.MeshBasicMaterial, { color: AMBER, ...ADDITIVE_BLENDING }, 0.85),
   );
-  valRing.position.set(valX, valY, 0.02);
+  valRing.position.set(mapFpToX(cost.valFpPerScan), mapRecallToY(cost.valFound / cost.valTotal), 0.02);
+  return valRing;
+}
 
-  group.add(ring, brackets, dropLine, tag, valRing);
+function createOperatingMarker(cost) {
+  const group = new THREE.Group();
+  const testX = mapFpToX(cost.testFpPerScan);
+  const testY = mapRecallToY(cost.testFound / cost.testTotal);
+  group.add(
+    ...createTestOperatingPoint(testX, testY),
+    ...createFixedThresholdTag(cost, testX, testY),
+    createValOperatingRing(cost),
+  );
   return group;
 }
 

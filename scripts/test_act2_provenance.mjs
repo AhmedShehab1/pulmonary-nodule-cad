@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { countClassifierParams } from '../act-2-verdict/src/data/metrics.js';
+import { importPlaywright } from './playwright_loader.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
@@ -22,39 +22,6 @@ const MIME_BY_EXT = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
 };
-
-function findNpxPlaywrightPath() {
-  const npxRoot = path.join(os.homedir(), '.npm', '_npx');
-  if (!fs.existsSync(npxRoot)) {
-    return null;
-  }
-  const match = fs
-    .readdirSync(npxRoot)
-    .map((entry) => path.join(npxRoot, entry, 'node_modules', 'playwright', 'index.mjs'))
-    .find((candidate) => fs.existsSync(candidate));
-  return match || null;
-}
-
-async function tryImportSpecifier(specifier) {
-  try {
-    const mod = await import(specifier);
-    return mod.default || mod;
-  } catch {
-    return null;
-  }
-}
-
-async function importPlaywright() {
-  const local = (await tryImportSpecifier('playwright')) || (await tryImportSpecifier('playwright-core'));
-  if (local) {
-    return local;
-  }
-  const resolved = process.env.PLAYWRIGHT_MODULE_PATH || findNpxPlaywrightPath();
-  if (resolved) {
-    return tryImportSpecifier(pathToFileURL(resolved).href);
-  }
-  throw new Error('Playwright not found. Install playwright/playwright-core or set PLAYWRIGHT_MODULE_PATH.');
-}
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -180,8 +147,10 @@ function assertBeat03to05(beats, gt) {
   const nn2Found = nn2.evalVal.at_chosen_threshold.nodules.found;
   const n1Found = n1.evalVal.at_chosen_threshold.nodules.found;
   const n2Found = n2.evalVal.at_chosen_threshold.nodules.found;
-  assert.ok(beats[5].s.includes('14/17 vs 13/17 (pilot, not recorded)'));
-  assert.equal(beats[5].m, `subsets 0–5: ${nn1Found}, ${nn2Found} / ${totalVal} no noise · ${n1Found}, ${n2Found} / ${totalVal} noise`);
+  assert.equal(beats[5].s, 'On subset0 noise looked better; on subsets 0–5 both seeds favor no noise. Small but consistent.');
+  assert.equal(beats[5].m, `subsets 0–5: ${n1Found}, ${n2Found} / ${totalVal} noise · ${nn1Found}, ${nn2Found} / ${totalVal} no noise`);
+  assert.ok(beats[5].nt.includes('14/17'));
+  assert.ok(beats[5].nt.includes('pilot, not recorded'));
 }
 
 function assertBeat06to09(beats, gt) {
@@ -196,15 +165,19 @@ function assertBeat06to09(beats, gt) {
     beats[6].m,
     `Val: ${valAt.nodules.found}/${valAt.nodules.total} @ ${valAt.fp_per_scan.toFixed(2)} FP/scan · Test: ${testAt.nodules.found}/${testAt.nodules.total} @ ${testAt.fp_per_scan.toFixed(2)} FP/scan`,
   );
+  assert.equal(
+    beats[6].f,
+    `Candidate-list ceiling: held-out test ${testAt.nodules.v2_ceiling} of ${testAt.nodules.total} · validation ${valAt.nodules.v2_ceiling} of ${valAt.nodules.total}`,
+  );
   winner.evalVal.froc.forEach((pt) => assert.ok(beats[6].nt.includes(`${pt.target_fp_per_scan}→${pt.nodules_found}`)));
   winner.evalTest.froc.forEach((pt) => assert.ok(beats[6].nt.includes(`${pt.target_fp_per_scan}→${pt.nodules_found}`)));
 
   const ceilPct = (testAt.nodules.recall_within_ceiling * 100).toFixed(1);
-  assert.equal(beats[7].h, `${testAt.nodules.found} of ${testAt.nodules.total}.`);
+  assert.equal(beats[7].h, `${testAt.nodules.found} of ${testAt.nodules.total} nodules.`);
   assert.equal(beats[7].s, `subset9: ${winner.evalTest.data.scans} scans the model never saw.`);
   assert.equal(
     beats[7].m,
-    `Protagonist (${protagCrop.diameter_mm.toFixed(1)} mm) · score ${protagCrop.score.toFixed(3)} > ${cropsMeta.threshold.toFixed(3)} · FOUND`,
+    `The Act I nodule (${protagCrop.diameter_mm.toFixed(1)} mm) · score ${protagCrop.score.toFixed(3)} > ${cropsMeta.threshold.toFixed(3)} · FOUND`,
   );
   assert.equal(
     beats[7].f,
@@ -217,6 +190,28 @@ function assertBeat06to09(beats, gt) {
 
   assert.ok(beats[9].s.includes(`${testAt.nodules.found} of ${testAt.nodules.total} nodules at ${testAt.fp_per_scan.toFixed(2)} FP/scan`));
   assert.ok(beats[9].f.includes('Research prototype, not a diagnostic tool.'));
+}
+
+/**
+ * Groups the headline's words by rendered line (word `Range` top edge) and
+ * returns the line count and the number of words on the last line.
+ */
+function measureHeadlineLines() {
+  const headline = document.getElementById('h');
+  const walker = document.createTreeWalker(headline, NodeFilter.SHOW_TEXT);
+  const wordTops = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    for (const match of node.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      wordTops.push(Math.round(range.getBoundingClientRect().top));
+    }
+  }
+  const lineTops = [...new Set(wordTops)].sort((a, b) => a - b);
+  const lastTop = lineTops[lineTops.length - 1];
+  return { lines: lineTops.length, lastLineWords: wordTops.filter((top) => top === lastTop).length };
 }
 
 function attachConsoleErrorCollector(page) {
@@ -352,7 +347,7 @@ test('3. Missing embedded assets show visible "data missing" state and log conso
 
   const beat7 = await readBeatDom(page, `${fileHref}?beat=7`);
   assert.equal(beat7.dataMissing, false);
-  assert.equal(beat7.h, `${groundTruth.winner.evalTest.at_chosen_threshold.nodules.found} of ${groundTruth.winner.evalTest.at_chosen_threshold.nodules.total}.`);
+  assert.equal(beat7.h, `${groundTruth.winner.evalTest.at_chosen_threshold.nodules.found} of ${groundTruth.winner.evalTest.at_chosen_threshold.nodules.total} nodules.`);
 
   assert.ok(errors.some((line) => line.includes(`${unbalName}/eval_val.json`)));
   assert.ok(errors.some((line) => line.includes(`curves/${balName}.json`)));
@@ -379,4 +374,20 @@ test('4. Aborted HTTP assets show visible "data missing" state and log console.e
   assert.ok(errors.some((line) => line.includes('eval_test.json')));
   assert.ok(errors.some((line) => line.includes('beat08_failure_crop_atlas.png')));
   await context.close();
+});
+
+test('5. No orphaned headline words on any beat at 1920x1080 and 1280x720', async () => {
+  const fileHref = pathToFileURL(DIST_HTML).href;
+  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
+    const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.route(/^https?:/, (route) => route.abort());
+    for (let beatNum = 1; beatNum <= 9; beatNum++) {
+      const dom = await readBeatDom(page, `${fileHref}?beat=${beatNum}`);
+      const { lines, lastLineWords } = await page.evaluate(measureHeadlineLines);
+      const label = `beat ${beatNum} @ ${viewport.width}x${viewport.height}: "${dom.h}"`;
+      assert.ok(lines === 1 || lastLineWords >= 2, `Orphaned headline word on ${label}`);
+    }
+    await context.close();
+  }
 });

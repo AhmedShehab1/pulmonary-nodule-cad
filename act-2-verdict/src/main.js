@@ -105,6 +105,7 @@ function startWebGLPresentation({
       cropCube.update(state, frame);
     }
     stage.updateNoduleLight(frame.noduleWorldPosition, state.noduleGlow);
+    stage.bloomPass.strength = state.bloom;
     downstreamScenes.forEach((sceneModule) => sceneModule.update(state, frame));
 
     stage.updateCamera(state, frame.seconds, frame.reducedMotion);

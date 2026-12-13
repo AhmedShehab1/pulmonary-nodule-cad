@@ -18,6 +18,7 @@ export function createDashedRing({
   color,
   baseOpacity = 0.7,
   dashRatio = 0.55,
+  additive = true,
 }) {
   const vertices = [];
   const step = (Math.PI * 2) / segments;
@@ -33,9 +34,10 @@ export function createDashedRing({
     'position',
     new THREE.Float32BufferAttribute(vertices, 3),
   );
+  const blending = additive ? ADDITIVE_BLENDING : {};
   return new THREE.LineSegments(
     geometry,
-    makeMaterial(THREE.LineBasicMaterial, { color, ...ADDITIVE_BLENDING }, baseOpacity),
+    makeMaterial(THREE.LineBasicMaterial, { color, ...blending }, baseOpacity),
   );
 }
 

@@ -1,6 +1,8 @@
 const CONV_KERNEL_VOXELS = 27;
 const SUBSET0_PILOT = Object.freeze({
   label: 'pilot, not recorded',
+  unit: 'positive candidates',
+  threshold: 0.5,
   noiseFound: 14,
   noNoiseFound: 13,
   total: 17,
@@ -187,6 +189,7 @@ const AUG_FIELDS = Object.freeze({
   total: 'balanced_aug_nonoise_s1.evalVal.at_chosen_threshold.nodules.total',
   v2Ceiling: 'balanced_aug_nonoise_s1.evalVal.at_chosen_threshold.nodules.v2_ceiling',
   valScans: 'balanced_aug_nonoise_s1.evalVal.data.scans',
+  maxFpPerScan: 'balanced_aug_nonoise_s1.evalVal.threshold_rule.max_fp_per_scan',
   nonoiseS1: 'balanced_aug_nonoise_s1.evalVal.at_chosen_threshold.nodules.found',
   nonoiseS2: 'balanced_aug_nonoise_s2.evalVal.at_chosen_threshold.nodules.found',
   nonoiseS1CandRecall: 'balanced_aug_nonoise_s1.evalVal.at_chosen_threshold.candidate_recall',

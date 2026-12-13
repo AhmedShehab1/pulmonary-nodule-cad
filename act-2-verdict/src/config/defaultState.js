@@ -42,4 +42,6 @@ export const DEFAULT_STATE = Object.freeze({
   meterScore: 0,
 
   portals: 0,
+
+  bloom: 0.55,
 });

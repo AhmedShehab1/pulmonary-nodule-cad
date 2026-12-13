@@ -48,19 +48,23 @@ body.idle {
   transition: opacity 0.35s;
 }
 
-#h,
 #s,
 #m {
   max-width: min(820px, 88vw);
 }
 
+/* Wider than the subtitle so short headlines stay on one line; `balance`
+   evens out any wrap so no line holds a single orphaned word. */
 #h {
+  max-width: min(1180px, 88vw);
   font: italic 400 clamp(30px, 5vw, 74px) / 1.05 Newsreader, Georgia, serif;
   letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 
 #s {
   margin-top: 14px;
+  text-wrap: pretty;
   color: var(--dim);
   font-size: clamp(13px, 1.3vw, 18px);
 }
