@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "kind": "act2_tb_curves",
+  "source_script": "scripts/export_tb_curves.py",
+  "exported_utc": "2026-12-13T04:44:24.603938+00:00",
+  "run_name": "2026-12-12_21.00.32_unbalanced_baseline_s1",
+  "comment": "unbalanced_baseline_s1",
+  "seed": 1,
+  "status": "completed",
+  "best_epoch": 1,
+  "tag_map": {
+    "loss": "loss/all",
+    "correct_pos": "correct/pos",
+    "correct_neg": "correct/neg",
+    "recall": "pr/recall",
+    "precision": "pr/precision"
+  },
+  "units": {
+    "loss": "cross_entropy",
+    "correct_pos": "percent_0_100",
+    "correct_neg": "percent_0_100",
+    "recall": "ratio_0_1",
+    "precision": "ratio_0_1"
+  },
+  "epochs": [
+    {
+      "epoch": 1,
+      "step": 406592,
+      "train": {
+        "loss": 0.016348401084542274,
+        "correct_pos": 0.0,
+        "correct_neg": 99.96475982666016,
+        "recall": 0.0,
+        "precision": 0.0
+      },
+      "val": {
+        "loss": 0.019710393622517586,
+        "correct_pos": 0.0,
+        "correct_neg": 100.0,
+        "recall": 0.0,
+        "precision": null
+      }
+    },
+    {
+      "epoch": 2,
+      "step": 813184,
+      "train": {
+        "loss": 0.015008632093667984,
+        "correct_pos": 0.0,
+        "correct_neg": 100.0,
+        "recall": 0.0,
+        "precision": null
+      },
+      "val": {
+        "loss": 0.01681371033191681,
+        "correct_pos": 0.0,
+        "correct_neg": 100.0,
+        "recall": 0.0,
+        "precision": null
+      }
+    },
+    {
+      "epoch": 3,
+      "step": 1219776,
+      "train": {
+        "loss": 0.014703734777867794,
+        "correct_pos": 0.0,
+        "correct_neg": 100.0,
+        "recall": 0.0,
+        "precision": null
+      },
+      "val": {
+        "loss": 0.016683124005794525,
+        "correct_pos": 0.0,
+        "correct_neg": 100.0,
+        "recall": 0.0,
+        "precision": null
+      }
+    }
+  ]
+}

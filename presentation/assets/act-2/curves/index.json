@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "kind": "act2_tb_curves_index",
+  "source_script": "scripts/export_tb_curves.py",
+  "exported_utc": "2026-12-13T04:44:27.007821+00:00",
+  "tag_map": {
+    "loss": "loss/all",
+    "correct_pos": "correct/pos",
+    "correct_neg": "correct/neg",
+    "recall": "pr/recall",
+    "precision": "pr/precision"
+  },
+  "runs": [
+    {
+      "run_name": "2026-12-12_14.37.07_balanced_aug_s1",
+      "file": "2026-12-12_14.37.07_balanced_aug_s1.json",
+      "comment": "balanced_aug_s1",
+      "seed": 1,
+      "status": "completed",
+      "epochs": 15,
+      "best_epoch": 11
+    },
+    {
+      "run_name": "2026-12-12_15.02.18_balanced_aug_nonoise_s1",
+      "file": "2026-12-12_15.02.18_balanced_aug_nonoise_s1.json",
+      "comment": "balanced_aug_nonoise_s1",
+      "seed": 1,
+      "status": "completed",
+      "epochs": 15,
+      "best_epoch": 15
+    },
+    {
+      "run_name": "2026-12-12_15.24.17_balanced_aug_s2",
+      "file": "2026-12-12_15.24.17_balanced_aug_s2.json",
+      "comment": "balanced_aug_s2",
+      "seed": 2,
+      "status": "completed",
+      "epochs": 15,
+      "best_epoch": 10
+    },
+    {
+      "run_name": "2026-12-12_15.48.35_balanced_aug_nonoise_s2",
+      "file": "2026-12-12_15.48.35_balanced_aug_nonoise_s2.json",
+      "comment": "balanced_aug_nonoise_s2",
+      "seed": 2,
+      "status": "completed",
+      "epochs": 15,
+      "best_epoch": 14
+    },
+    {
+      "run_name": "2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1",
+      "file": "2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1.json",
+      "comment": "balanced_aug_nonoise_e30_s1",
+      "seed": 1,
+      "status": "completed",
+      "epochs": 30,
+      "best_epoch": 21
+    },
+    {
+      "run_name": "2026-12-12_21.00.32_unbalanced_baseline_s1",
+      "file": "2026-12-12_21.00.32_unbalanced_baseline_s1.json",
+      "comment": "unbalanced_baseline_s1",
+      "seed": 1,
+      "status": "completed",
+      "epochs": 3,
+      "best_epoch": 1
+    },
+    {
+      "run_name": "2026-12-12_21.21.10_balanced_only_s1",
+      "file": "2026-12-12_21.21.10_balanced_only_s1.json",
+      "comment": "balanced_only_s1",
+      "seed": 1,
+      "status": "completed",
+      "epochs": 10,
+      "best_epoch": 9
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "act": 2,
+  "kind": "act2_nodule_crops",
+  "source_script": "scripts/export_act2_assets.py",
+  "run_name": "2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1",
+  "checkpoint_epoch": 21,
+  "threshold": 0.8744633793830872,
+  "threshold_source": "validation:eval_val.json",
+  "hu_window": [
+    -1000.0,
+    1000.0
+  ],
+  "atlas_layout": {
+    "columns": 8,
+    "rows": 1,
+    "tile_width": 48,
+    "tile_height": 48,
+    "depth_indices": [
+      2,
+      6,
+      10,
+      14,
+      18,
+      22,
+      26,
+      30
+    ],
+    "center_depth_index": 16
+  },
+  "protagonist": {
+    "beat": "07",
+    "diameter_mm": 6.39203287,
+    "score": 0.948961615562439,
+    "found": true,
+    "threshold": 0.8744633793830872,
+    "center_irc": [
+      142,
+      267,
+      378
+    ],
+    "ct_shape_irc": [
+      238,
+      512,
+      512
+    ],
+    "voxel_spacing_xyz_mm": [
+      0.703125,
+      0.703125,
+      1.25
+    ],
+    "atlas_file": "beat07_protagonist_crop_atlas.png",
+    "center_file": "beat07_protagonist_crop_center.png"
+  },
+  "failure_case": {
+    "beat": "08",
+    "diameter_mm": 4.997750194,
+    "score": 0.3268353044986725,
+    "found": false,
+    "threshold": 0.8744633793830872,
+    "center_irc": [
+      133,
+      317,
+      406
+    ],
+    "ct_shape_irc": [
+      172,
+      512,
+      512
+    ],
+    "voxel_spacing_xyz_mm": [
+      0.6640625,
+      0.6640625,
+      1.7999999523162842
+    ],
+    "atlas_file": "beat08_failure_crop_atlas.png",
+    "center_file": "beat08_failure_crop_center.png",
+    "kind": "false_negative",
+    "selection_rule": "largest_missed_nodule_within_v2_ceiling",
+    "scan_ordinal": 84,
+    "matched_positive_candidates": 1
+  }
+}
