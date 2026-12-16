@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import torch
 
-from pulmonary_cad.training.losses import diceLoss
+from pulmonary_cad.training.seg_losses import diceLoss
 
 
 def _square_mask(size: int = 8, start: int = 2, stop: int = 6) -> torch.Tensor:
