@@ -33,7 +33,13 @@ from torch.utils.data import Dataset
 from pulmonary_cad.config import get_luna_cache_dir
 from pulmonary_cad.data.cache import getCache
 from pulmonary_cad.data.coordinates import xyz2irc
-from pulmonary_cad.data.datasets import _split_by_series, getCandidateInfoList, getCt
+from pulmonary_cad.data.datasets import (
+    _split_by_series,
+    assert_no_heldout_series,
+    getCandidateInfoList,
+    getCt,
+    getSeriesSubsetMap,
+)
 from pulmonary_cad.data.masks import getAnnotationsByUid, getCtMask
 
 log = logging.getLogger(__name__)
@@ -205,9 +211,11 @@ def getSegSeriesList(val_stride: int = 0, isValSet_bool: bool | None = None) -> 
 
     Uses ``_split_by_series`` on the same candidate list as ``LunaDataset``, so with the
     same ``val_stride`` the segmentation and classifier models hold out the same scans.
+    Raises ``HeldOutLeakError`` if a held-out test scan (subset9) is on disk.
     """
     _validate_non_negative_int(val_stride, "val_stride")
     candidates = getCandidateInfoList()
+    assert_no_heldout_series(candidates, getSeriesSubsetMap(), "segmentation dataset")
     if isValSet_bool:
         if val_stride == 0:
             raise ValueError("val_stride must be positive for the validation set")

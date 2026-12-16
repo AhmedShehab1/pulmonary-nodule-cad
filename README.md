@@ -14,6 +14,7 @@
 - **Segmentation nodule masks (`pulmonary_cad.data.masks`)**: `getAnnotationsByUid` groups `annotations.csv` nodules by `series_uid`, and `getCtMask` builds one boolean 3D mask per CT on demand (a millimetre-accurate ball per annotated nodule via `addSphere` / `buildNoduleMask`, same shape as `Ct.hu_a`), with no masks stored on disk.
 - **Segmentation slice dataset (`pulmonary_cad.data.seg_datasets`)**: `LunaSegmentationDataset` returns `(7, 96, 96)` HU crops (3 slices above and below, edge slices repeated) with the `(1, 96, 96)` nodule mask of the middle slice; 1 in 3 samples is centred on an annotated nodule at a random offset, the rest are random windows; scans are split with the classifier's patient-level `val_stride` rule; windows are cached with `GzipDisk`.
 - **2D segmentation U-Net (`pulmonary_cad.models.unet`)**: `NoduleUNet2D` maps the `(7, H, W)` HU stack to a `(1, H, W)` nodule map of the middle slice; `BatchNorm2d` input layer (like the classifier's `tail_batchnorm`), 4 pooling levels with padded convolutions so the output keeps the input size (H and W divisible by 16), transposed-conv upsampling with skip connections, and `(logits, probabilities)` outputs.
+- **Segmentation training (`pulmonary_cad.training.seg_losses`, `seg_metrics`, `seg_config`, `segmentation`)**: soft Dice loss `diceLoss` (summed over the batch by default, `per_sample=True` for one Dice per sample, computed in float32), pixel Dice / recall / precision plus per-sample nodule hit rate and false-alarm rate on empty windows (`countSegBatch`, `compute_segmentation_metrics`), a validated `SegTrainingConfig`, and `SegmentationTrainer` (Adam, CUDA AMP, `shuffle=False` so the 1-nodule-then-2-random order of each epoch is kept, `last.pt` / `best.pt` by `checkpoint_metric` in `{dice, recall, hit_rate, loss}`, TensorBoard and `run_summary.json` under `<runs>/segmentation/<timestamp>_<comment>/`). The segmentation dataset also refuses held-out `subset9` scans (`HeldOutLeakError`).
 - **Training orchestration, metrics & TensorBoard diagnostics (`pulmonary_cad.training`, `pulmonary_cad.utils.logging`)**: Validated `TrainingConfig` and CLI entry point (`pulmonary-cad-train` / `python -m pulmonary_cad.training.classifier`), idempotent package logging, `NoduleClassifierTrainer` with device selection, SGD optimization, lazy `DataLoader` factories, hardware-only `bfloat16` CUDA AMP (falling back to `float16` + `GradScaler` when native `bfloat16` is unavailable), atomic checkpointing (`last.pt` and `best.pt` via `--checkpoint-metric {f1,recall,auc,loss}`), pure CPU `EpochMetrics` (`pr/precision`, `pr/recall`, `pr/f1`, `roc/auc` plus per-class loss/accuracy with zero-count guards), and TensorBoard PR curves (`pr/curve`) and split positive-probability histograms (`prob/pos`, `prob/neg`).
 
 ## Dataset & Candidate Version (`candidates_V2.csv`)
@@ -27,7 +28,7 @@ The pipeline uses LUNA16's **`candidates_V2.csv`** by default (`754,975` rows, `
 
 - [x] **Stage 1 — Data Pipeline & Visualization**: LUNA16 metadata indexing, SimpleITK CT ingestion, coordinate transforms, gzip disk caching, PyTorch `Dataset`, and slice inspection tools.
 - [ ] **Stage 2 — 3D Nodule Classification**: 3D CNN candidate classifier, AMP-enabled training/validation loops, per-class metric tracking, experiment logging, class-balanced sampling, and 3D data augmentation.
-- [ ] **Stage 3 — Segmentation & End-to-End CAD**: on-demand nodule masks from annotations (done), 7-slice segmentation dataset (done), 3D U-Net nodule segmentation, connected-component candidate generation, and FROC evaluation.
+- [ ] **Stage 3 — Segmentation & End-to-End CAD**: on-demand nodule masks from annotations (done), 7-slice segmentation dataset (done), 2D U-Net nodule segmentation with Dice-loss training (done), connected-component candidate generation, and FROC evaluation.
 
 ## Repository Structure
 
@@ -57,7 +58,11 @@ pulmonary-nodule-cad/
 │       │   ├── config.py
 │       │   ├── evaluation.py
 │       │   ├── metrics.py
-│       │   └── run_summary.py
+│       │   ├── run_summary.py
+│       │   ├── seg_config.py
+│       │   ├── seg_losses.py
+│       │   ├── seg_metrics.py
+│       │   └── segmentation.py
 │       ├── utils/
 │       │   ├── __init__.py
 │       │   ├── logging.py
@@ -93,7 +98,10 @@ pulmonary-nodule-cad/
 │   ├── test_run_summary.py
 │   ├── test_masks.py
 │   ├── test_metrics.py
+│   ├── test_dice_loss.py
 │   ├── test_seg_datasets.py
+│   ├── test_seg_metrics.py
+│   ├── test_seg_training.py
 │   ├── test_training_config.py
 │   ├── test_training_loop.py
 │   └── test_unet.py
@@ -176,4 +184,4 @@ The pre-registered Act II training protocol (documented in [presentation/STORY.m
 2. Open [notebooks/02_train_classifier.ipynb](notebooks/02_train_classifier.ipynb) to stage configurable subsets, warm the local SSD cache, run balanced + augmented smoke tests or CLI ablation presets, verify checkpoint reload parity, and inspect TensorBoard scalars, PR curves, and probability histograms.
 3. Open [notebooks/04_train_subsets_0_5.ipynb](notebooks/04_train_subsets_0_5.ipynb) for the full Act II `subset0`–`subset5` workflow: disk-budget gating, per-subset `int16` cache warming, seeded noise-ablation runs, validation FROC evaluation, summary collection, and the one-time `subset9` final test.
 3. Open [notebooks/03_segmentation_masks.ipynb](notebooks/03_segmentation_masks.ipynb) to build nodule masks for `subset0`, overlay them on CT slices, and check every annotated scan.
-4. Open [notebooks/04_train_segmentation.ipynb](notebooks/04_train_segmentation.ipynb) to build the train/validation segmentation datasets for `subset0` and look at nodule and random samples; the U-Net and its training are added here in later steps.
+4. Open [notebooks/04_train_segmentation.ipynb](notebooks/04_train_segmentation.ipynb) to build the train/validation segmentation datasets for `subset0` and look at nodule and random samples, then (on a T4 GPU) train the U-Net with Dice loss for 30 epochs, plot the loss, Dice, recall and hit-rate curves, and draw predicted vs true nodule outlines from `best.pt`.
