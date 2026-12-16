@@ -10,6 +10,7 @@ from pulmonary_cad import config
 from pulmonary_cad.data import datasets
 from pulmonary_cad.data import masks
 from pulmonary_cad.data import seg_datasets as seg
+from pulmonary_cad.data.datasets import HeldOutLeakError
 from pulmonary_cad.data.seg_datasets import (
     CROP_SIZE,
     LunaSegmentationDataset,
@@ -126,6 +127,15 @@ def test_split_matches_the_classifier_and_never_shares_a_scan(synthetic_luna):
     assert sorted(train + val) == sorted(SERIES_UIDS)
     classifier_val = {c.series_uid for c in datasets.LunaDataset(val_stride=2, isValSet_bool=True).candidateInfo_list}
     assert set(val) == classifier_val
+
+
+def test_subset9_scan_is_rejected(synthetic_luna, monkeypatch):
+    monkeypatch.setattr(seg, "getSeriesSubsetMap", lambda: {SERIES_UIDS[0]: "subset9"})
+
+    with pytest.raises(HeldOutLeakError, match="subset9"):
+        getSegSeriesList(val_stride=2, isValSet_bool=False)
+    with pytest.raises(HeldOutLeakError, match="subset9"):
+        LunaSegmentationDataset(val_stride=2, isValSet_bool=True)
 
 
 def test_training_samples_have_the_right_shapes_and_mix(synthetic_luna):
