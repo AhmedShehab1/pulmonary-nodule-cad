@@ -12,14 +12,24 @@ from pulmonary_cad.inference.seg_candidates import (
     predictScanProbs,
     writeCandidatesCsv,
 )
+from pulmonary_cad.inference.seg_evaluation import (
+    DetectionCounts,
+    evaluateCandidates,
+    formatDetectionLine,
+    matchScanCandidates,
+)
 
 __all__ = [
     "CANDIDATE_CSV_HEADER",
     "BlobTuple",
+    "DetectionCounts",
     "SegCandidateTuple",
     "blobsToCandidates",
+    "evaluateCandidates",
     "findScanCandidates",
+    "formatDetectionLine",
     "groupCandidates",
+    "matchScanCandidates",
     "predictScanProbs",
     "writeCandidatesCsv",
 ]
