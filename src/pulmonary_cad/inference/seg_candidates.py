@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
-from typing import NamedTuple, Sequence
+from typing import NamedTuple, Protocol, Sequence
 
 import numpy as np
 import torch
@@ -24,7 +24,7 @@ from torch import nn
 
 from pulmonary_cad.data.coordinates import irc2xyz
 from pulmonary_cad.data.datasets import getCt
-from pulmonary_cad.data.seg_datasets import CONTEXT_SLICES, getWindowSliceIndices
+from pulmonary_cad.data.seg_datasets import CONTEXT_SLICES, _validate_positive_int, getWindowSliceIndices
 from pulmonary_cad.models.unet import DOWN_LEVELS
 from pulmonary_cad.training.metrics import _validate_threshold
 
@@ -50,6 +50,14 @@ class BlobTuple(NamedTuple):
     max_prob: float
 
 
+class ScanGeometry(Protocol):
+    """Where a scan sits in the body: what ``irc2xyz`` needs. A loaded ``Ct`` has all three."""
+
+    origin_xyz: Sequence[float]
+    vxSize_xyz: Sequence[float]
+    direction_a: np.ndarray
+
+
 class SegCandidateTuple(NamedTuple):
     """One candidate for the classifier: a blob centre in mm and in voxels."""
 
@@ -58,16 +66,6 @@ class SegCandidateTuple(NamedTuple):
     center_irc: tuple[float, float, float]
     voxel_count: int
     max_prob: float
-
-
-def _validate_positive_int(value: int, name: str) -> None:
-    """Raise ``ValueError`` if ``value`` is not a strictly positive integer."""
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be a positive integer, got {value!r}")
-    if not isinstance(value, int):
-        raise ValueError(f"{name} must be a positive integer, got {value!r}")
-    if value <= 0:
-        raise ValueError(f"{name} must be a positive integer, got {value!r}")
 
 
 def _validate_volume(volume_a: np.ndarray, name: str) -> None:
@@ -151,17 +149,11 @@ def groupCandidates(probs_a: np.ndarray, threshold: float = 0.5) -> list[BlobTup
     return sorted(blobs, key=lambda blob: blob.voxel_count, reverse=True)
 
 
-def blobsToCandidates(
-    series_uid: str,
-    blobs: Sequence[BlobTuple],
-    origin_xyz: Sequence[float],
-    vxSize_xyz: Sequence[float],
-    direction_a: np.ndarray,
-) -> list[SegCandidateTuple]:
-    """Add each blob's centre in mm (patient XYZ), using the scan's geometry."""
+def blobsToCandidates(series_uid: str, blobs: Sequence[BlobTuple], ct: ScanGeometry) -> list[SegCandidateTuple]:
+    """Add each blob's centre in mm (patient XYZ), using the scan's geometry (``ct``)."""
     candidates = []
     for blob in blobs:
-        center_xyz = irc2xyz(blob.center_irc, origin_xyz, vxSize_xyz, direction_a)
+        center_xyz = irc2xyz(blob.center_irc, ct.origin_xyz, ct.vxSize_xyz, ct.direction_a)
         candidates.append(
             SegCandidateTuple(
                 series_uid,
@@ -184,13 +176,7 @@ def findScanCandidates(
     ct = getCt(series_uid)
     probs_a = predictScanProbs(model, ct.hu_a, batch_size)
     return {
-        float(threshold): blobsToCandidates(
-            series_uid,
-            groupCandidates(probs_a, threshold),
-            ct.origin_xyz,
-            ct.vxSize_xyz,
-            ct.direction_a,
-        )
+        float(threshold): blobsToCandidates(series_uid, groupCandidates(probs_a, threshold), ct)
         for threshold in thresholds
     }
 

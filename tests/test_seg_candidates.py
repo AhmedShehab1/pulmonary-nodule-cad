@@ -27,6 +27,7 @@ from pulmonary_cad.models import NoduleUNet2D
 ORIGIN_XYZ = (-200.0, -200.0, -400.0)
 VXSIZE_XYZ = (0.8, 0.8, 2.5)
 DIRECTION_A = np.eye(3)
+GEOMETRY = SimpleNamespace(origin_xyz=ORIGIN_XYZ, vxSize_xyz=VXSIZE_XYZ, direction_a=DIRECTION_A)
 
 
 class MiddleSliceModel(nn.Module):
@@ -110,7 +111,7 @@ def test_true_mask_gives_back_the_annotated_centre_in_mm():
         (40, 64, 64), [AnnotationTuple(center_xyz, 6.0)], ORIGIN_XYZ, VXSIZE_XYZ, DIRECTION_A
     )
     blobs = groupCandidates(mask_a.astype(np.float32))
-    candidates = blobsToCandidates("uid", blobs, ORIGIN_XYZ, VXSIZE_XYZ, DIRECTION_A)
+    candidates = blobsToCandidates("uid", blobs, GEOMETRY)
 
     assert len(candidates) == 1
     assert candidates[0].center_irc == pytest.approx((20.0, 30.0, 30.0))
