@@ -1,7 +1,14 @@
-"""Run trained models on whole CT scans: segmentation candidates for the classifier."""
+"""Run trained models on whole CT scans: segmentation candidates, then the classifier on them."""
 
 from __future__ import annotations
 
+from pulmonary_cad.inference.classify_candidates import (
+    CLASSIFIER_CROP_IRC,
+    keepNodules,
+    loadClassifier,
+    readCandidatesCsv,
+    scoreCandidates,
+)
 from pulmonary_cad.inference.seg_candidates import (
     CANDIDATE_CSV_HEADER,
     BlobTuple,
@@ -21,6 +28,7 @@ from pulmonary_cad.inference.seg_evaluation import (
 
 __all__ = [
     "CANDIDATE_CSV_HEADER",
+    "CLASSIFIER_CROP_IRC",
     "BlobTuple",
     "DetectionCounts",
     "SegCandidateTuple",
@@ -29,7 +37,11 @@ __all__ = [
     "findScanCandidates",
     "formatDetectionLine",
     "groupCandidates",
+    "keepNodules",
+    "loadClassifier",
     "matchScanCandidates",
     "predictScanProbs",
+    "readCandidatesCsv",
+    "scoreCandidates",
     "writeCandidatesCsv",
 ]
