@@ -9,6 +9,7 @@ from pulmonary_cad.inference.classify_candidates import (
     readCandidatesCsv,
     scoreCandidates,
 )
+from pulmonary_cad.inference.froc import FROC_FP_RATES, FrocResult, computeFroc, formatFroc
 from pulmonary_cad.inference.seg_candidates import (
     CANDIDATE_CSV_HEADER,
     BlobTuple,
@@ -29,13 +30,17 @@ from pulmonary_cad.inference.seg_evaluation import (
 __all__ = [
     "CANDIDATE_CSV_HEADER",
     "CLASSIFIER_CROP_IRC",
+    "FROC_FP_RATES",
     "BlobTuple",
     "DetectionCounts",
+    "FrocResult",
     "SegCandidateTuple",
     "blobsToCandidates",
+    "computeFroc",
     "evaluateCandidates",
     "findScanCandidates",
     "formatDetectionLine",
+    "formatFroc",
     "groupCandidates",
     "keepNodules",
     "loadClassifier",
