@@ -15,6 +15,9 @@
 - **Segmentation slice dataset (`pulmonary_cad.data.seg_datasets`)**: `LunaSegmentationDataset` returns `(7, 96, 96)` HU crops (3 slices above and below, edge slices repeated) with the `(1, 96, 96)` nodule mask of the middle slice; 1 in 3 samples is centred on an annotated nodule at a random offset, the rest are random windows; scans are split with the classifier's patient-level `val_stride` rule; windows are cached with `GzipDisk`.
 - **2D segmentation U-Net (`pulmonary_cad.models.unet`)**: `NoduleUNet2D` maps the `(7, H, W)` HU stack to a `(1, H, W)` nodule map of the middle slice; `BatchNorm2d` input layer (like the classifier's `tail_batchnorm`), 4 pooling levels with padded convolutions so the output keeps the input size (H and W divisible by 16), transposed-conv upsampling with skip connections, and `(logits, probabilities)` outputs.
 - **Segmentation training (`pulmonary_cad.training.seg_losses`, `seg_metrics`, `seg_config`, `segmentation`)**: soft Dice loss `diceLoss` (summed over the batch by default, `per_sample=True` for one Dice per sample, computed in float32), pixel Dice / recall / precision plus per-sample nodule hit rate and false-alarm rate on empty windows (`countSegBatch`, `compute_segmentation_metrics`), a validated `SegTrainingConfig`, and `SegmentationTrainer` (Adam, CUDA AMP, `shuffle=False` so the 1-nodule-then-2-random order of each epoch is kept, `last.pt` / `best.pt` by `checkpoint_metric` in `{dice, recall, hit_rate, loss}`, TensorBoard and `run_summary.json` under `<runs>/segmentation/<timestamp>_<comment>/`). The segmentation dataset also refuses held-out `subset9` scans (`HeldOutLeakError`).
+- **Whole-scan segmentation candidates (`pulmonary_cad.inference.seg_candidates`)**: `predictScanProbs` runs the U-Net on every slice of a full scan (7-slice windows, full `512 x 512`) and stacks the maps into a 3D probability volume; `groupCandidates` thresholds it (`prob >= 0.5` by default) and groups touching voxels into 3D blobs (`scipy.ndimage.label`, probability-weighted centre of mass); `blobsToCandidates` converts blob centres to mm with `irc2xyz`; `findScanCandidates` does all three for one scan at several thresholds; `writeCandidatesCsv` / `readCandidatesCsv` store the hand-off file (`seriesuid,coordX,coordY,coordZ,seg_prob,voxels`).
+- **Detection scoring (`pulmonary_cad.inference.seg_evaluation`, `froc`)**: LUNA16 hit rule (a candidate within a nodule's radius finds it; a candidate near no nodule is a false candidate), `DetectionCounts` summed over scans with per-nodule recall and false candidates per scan, and `computeFroc` for the official FROC sensitivities at `1/8`–`8` false positives per scan and their average (CPM).
+- **Classifier on segmentation candidates (`pulmonary_cad.inference.classify_candidates`)**: `loadClassifier` rebuilds `NoduleClassifier3D` from a training `best.pt`, `scoreCandidates` cuts a `(32, 48, 48)` cube around each U-Net candidate and returns the classifier's nodule probability, and `keepNodules` keeps the candidates at or above the classifier's validation-chosen threshold.
 - **Training orchestration, metrics & TensorBoard diagnostics (`pulmonary_cad.training`, `pulmonary_cad.utils.logging`)**: Validated `TrainingConfig` and CLI entry point (`pulmonary-cad-train` / `python -m pulmonary_cad.training.classifier`), idempotent package logging, `NoduleClassifierTrainer` with device selection, SGD optimization, lazy `DataLoader` factories, hardware-only `bfloat16` CUDA AMP (falling back to `float16` + `GradScaler` when native `bfloat16` is unavailable), atomic checkpointing (`last.pt` and `best.pt` via `--checkpoint-metric {f1,recall,auc,loss}`), pure CPU `EpochMetrics` (`pr/precision`, `pr/recall`, `pr/f1`, `roc/auc` plus per-class loss/accuracy with zero-count guards), and TensorBoard PR curves (`pr/curve`) and split positive-probability histograms (`prob/pos`, `prob/neg`).
 
 ## Dataset & Candidate Version (`candidates_V2.csv`)
@@ -28,7 +31,7 @@ The pipeline uses LUNA16's **`candidates_V2.csv`** by default (`754,975` rows, `
 
 - [x] **Stage 1 — Data Pipeline & Visualization**: LUNA16 metadata indexing, SimpleITK CT ingestion, coordinate transforms, gzip disk caching, PyTorch `Dataset`, and slice inspection tools.
 - [ ] **Stage 2 — 3D Nodule Classification**: 3D CNN candidate classifier, AMP-enabled training/validation loops, per-class metric tracking, experiment logging, class-balanced sampling, and 3D data augmentation.
-- [ ] **Stage 3 — Segmentation & End-to-End CAD**: on-demand nodule masks from annotations (done), 7-slice segmentation dataset (done), 2D U-Net nodule segmentation with Dice-loss training (done), connected-component candidate generation, and FROC evaluation.
+- [ ] **Stage 3 — Segmentation & End-to-End CAD**: on-demand nodule masks from annotations (done), 7-slice segmentation dataset (done), 2D U-Net nodule segmentation with Dice-loss training (done), connected-component candidate generation (done), U-Net + classifier pipeline with FROC/CPM evaluation on validation scans (done), and the one-time `subset9` test of the joined system.
 
 ## Repository Structure
 
@@ -48,6 +51,12 @@ pulmonary-nodule-cad/
 │       │   ├── masks.py
 │       │   ├── prepcache.py
 │       │   └── seg_datasets.py
+│       ├── inference/
+│       │   ├── __init__.py
+│       │   ├── classify_candidates.py
+│       │   ├── froc.py
+│       │   ├── seg_candidates.py
+│       │   └── seg_evaluation.py
 │       ├── models/
 │       │   ├── __init__.py
 │       │   ├── classifier.py
@@ -81,17 +90,21 @@ pulmonary-nodule-cad/
 │   ├── 02_train_classifier.ipynb
 │   └── 04_train_subsets_0_5.ipynb
 │   ├── 03_segmentation_masks.ipynb
-│   └── 04_train_segmentation.ipynb
+│   ├── 04_train_segmentation.ipynb
+│   ├── 05_segmentation_candidates.ipynb
+│   └── 06_segmentation_classifier.ipynb
 ├── tests/
 │   ├── test_augmentation.py
 │   ├── test_balanced_sampling.py
 │   ├── test_budget_and_collect.py
 │   ├── test_candidates_v2.py
+│   ├── test_classify_candidates.py
 │   ├── test_checkpoints_and_tb.py
 │   ├── test_classifier_model.py
 │   ├── test_coordinates.py
 │   ├── test_evaluation.py
 │   ├── test_export_story_assets.py
+│   ├── test_froc.py
 │   ├── test_heldout_guard.py
 │   ├── test_int16_cache.py
 │   ├── test_metrics.py
@@ -99,7 +112,9 @@ pulmonary-nodule-cad/
 │   ├── test_masks.py
 │   ├── test_metrics.py
 │   ├── test_dice_loss.py
+│   ├── test_seg_candidates.py
 │   ├── test_seg_datasets.py
+│   ├── test_seg_evaluation.py
 │   ├── test_seg_metrics.py
 │   ├── test_seg_training.py
 │   ├── test_training_config.py
@@ -178,10 +193,26 @@ The pre-registered Act II training protocol (documented in [presentation/STORY.m
 - **Validation & one-time final test**: Run `python scripts/evaluate_classifier.py --checkpoint <run>/checkpoints/best.pt --split val` to compute per-nodule recall (with V2 ceiling), FROC points (`0.5/1/2/4/8` FP/scan), and the validation-chosen `<= 4` FP/scan threshold. Evaluate the single winning checkpoint once on `subset9` with `--split test --final-test --threshold-from <run>/eval_val.json`.
 - **Collect deck JSONs**: Export recorded JSON summaries (excluding `.pt` checkpoints and TensorBoard logs) into `presentation/assets/act-2/runs/` with `python scripts/collect_run_summaries.py --runs-root <group_dir>`.
 
+## Segmentation & Joined-System Results
+
+Validation scans only (every 10th scan of `subset0`–`subset5`: `54` scans, `77` annotated nodules), the same held-out scans as the classifier. `subset9` has not been used.
+
+- **U-Net training** ([notebooks/04_train_segmentation.ipynb](notebooks/04_train_segmentation.ipynb)): 100 epochs on `subset0`–`subset5`, `best.pt` at epoch 78 by validation Dice on `96 x 96` crops: Dice `0.844`, pixel recall `0.827`, precision `0.861`, nodule hit rate `0.961`, false alarms on empty windows `0.019`.
+- **U-Net candidates on whole scans** ([notebooks/05_segmentation_candidates.ipynb](notebooks/05_segmentation_candidates.ipynb)): at threshold `0.5`, **`77/77`** nodules found (recall `1.000`) with `157.5` false candidates per scan (`8,584` candidates in total); thresholds `0.3` / `0.7` give the same recall with `164.3` / `150.9` false candidates per scan. For comparison, `candidates_V2.csv` lists about `856` candidates per scan on these scans and contains `75/77` of the nodules.
+- **U-Net + classifier** ([notebooks/06_segmentation_classifier.ipynb](notebooks/06_segmentation_classifier.ipynb)): classifier run `balanced_aug_nonoise_e30_s1` (picked with the Act II validation rule), threshold `0.87` (`<= 4` false positives per scan on its own validation): **`67/77`** nodules found (recall `0.870`) with `4.1` false candidates per scan; at threshold `0.5`: `70/77` (recall `0.909`) with `8.1` per scan. The classifier alone on `candidates_V2.csv` finds `65/77` at `4.0` per scan.
+
+| False positives per scan | 1/8 | 1/4 | 1/2 | 1 | 2 | 4 | 8 | CPM |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| U-Net + classifier (sensitivity) | 0.351 | 0.519 | 0.636 | 0.688 | 0.766 | 0.857 | 0.909 | **0.675** |
+
+The U-Net is tuned to miss no nodule; the classifier then removes about 97% of its false candidates at the cost of 10 nodules. The threshold was chosen on these same scans, so these numbers are slightly optimistic until the one-time `subset9` test.
+
 ## Google Colab Setup
 
 1. Open [notebooks/01_data_exploration.ipynb](notebooks/01_data_exploration.ipynb) to stage LUNA16 subsets from Google Drive onto Colab's local SSD (`/content/luna16`), index candidates, and inspect orthogonal CT slices.
 2. Open [notebooks/02_train_classifier.ipynb](notebooks/02_train_classifier.ipynb) to stage configurable subsets, warm the local SSD cache, run balanced + augmented smoke tests or CLI ablation presets, verify checkpoint reload parity, and inspect TensorBoard scalars, PR curves, and probability histograms.
 3. Open [notebooks/04_train_subsets_0_5.ipynb](notebooks/04_train_subsets_0_5.ipynb) for the full Act II `subset0`–`subset5` workflow: disk-budget gating, per-subset `int16` cache warming, seeded noise-ablation runs, validation FROC evaluation, summary collection, and the one-time `subset9` final test.
 3. Open [notebooks/03_segmentation_masks.ipynb](notebooks/03_segmentation_masks.ipynb) to build nodule masks for `subset0`, overlay them on CT slices, and check every annotated scan.
-4. Open [notebooks/04_train_segmentation.ipynb](notebooks/04_train_segmentation.ipynb) to build the train/validation segmentation datasets for `subset0` and look at nodule and random samples, then (on a T4 GPU) train the U-Net with Dice loss for 30 epochs, plot the loss, Dice, recall and hit-rate curves, and draw predicted vs true nodule outlines from `best.pt`.
+4. Open [notebooks/04_train_segmentation.ipynb](notebooks/04_train_segmentation.ipynb) to build the train/validation segmentation datasets for `subset0`–`subset5`, cache all windows scan by scan, and look at nodule and random samples, then (on a T4 GPU) train the U-Net with Dice loss for 100 epochs, plot the loss, Dice, recall and hit-rate curves, and draw predicted vs true nodule outlines from `best.pt`.
+5. Open [notebooks/05_segmentation_candidates.ipynb](notebooks/05_segmentation_candidates.ipynb) to run the trained U-Net over every validation scan (T4 GPU), group its pixels into candidates at thresholds `0.3` / `0.5` / `0.7`, report nodules found and false candidates per scan, list missed nodules, draw found nodules, and write `candidates_val.csv` to the segmentation run folder.
+6. Open [notebooks/06_segmentation_classifier.ipynb](notebooks/06_segmentation_classifier.ipynb) (CPU is enough) to pick the best Act II classifier run, score every U-Net candidate with it, compare U-Net only, U-Net + classifier and classifier alone, print a threshold table and the LUNA16 FROC/CPM, and write `nodules_val.csv`. It expects a Drive shortcut to the team's `luna16_runs` folder inside `My Drive/luna16_runs/`.
