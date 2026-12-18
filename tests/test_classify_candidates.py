@@ -10,11 +10,13 @@ import torch
 
 from pulmonary_cad.inference import (
     CLASSIFIER_CROP_IRC,
+    FLIP_DIMS,
     SegCandidateTuple,
     keepNodules,
     loadClassifier,
     readCandidatesCsv,
     scoreCandidates,
+    scoreCandidatesAllViews,
     writeCandidatesCsv,
 )
 from pulmonary_cad.models.classifier import NoduleClassifier3D
@@ -100,3 +102,35 @@ def test_read_candidates_csv_round_trip(tmp_path):
     assert read_a.voxel_count == 12
     assert read_a.max_prob == pytest.approx(0.875)
     assert all(math.isnan(v) for v in read_a.center_irc)
+
+
+def test_all_views_shape_and_first_view_matches_single_scores():
+    models = [_tiny_classifier(), NoduleClassifier3D(conv_channels=2)]
+    candidates = [_cand(-500.0), _cand(0.0), _cand(300.0)]
+    ct = FakeCt()
+    views = scoreCandidatesAllViews(models, ct, candidates, batch_size=2)
+
+    assert views.shape == (3, 2, len(FLIP_DIMS))
+    assert ct.crops == 3  # each cube cut once for all models and flips
+    for k, model in enumerate(models):
+        np.testing.assert_allclose(views[:, k, 0], scoreCandidates(model, FakeCt(), candidates), atol=1e-6)
+
+
+def test_flipped_view_scores_the_mirrored_cube():
+    model = _tiny_classifier()
+    cube = torch.arange(np.prod(CLASSIFIER_CROP_IRC), dtype=torch.float32).reshape(1, 1, *CLASSIFIER_CROP_IRC)
+
+    class CubeCt:
+        def getRawCandidate(self, center_xyz, width_irc):
+            return cube[0, 0].numpy(), None
+
+    views = scoreCandidatesAllViews([model], CubeCt(), [_cand(0.0)])
+    with torch.no_grad():
+        _, probs = model(torch.flip(cube, (4,)))
+    assert views[0, 0, 3] == pytest.approx(float(probs[0, 1]), abs=1e-6)
+
+
+def test_all_views_with_no_candidates_or_no_classifiers():
+    assert scoreCandidatesAllViews([_tiny_classifier()], FakeCt(), []).shape == (0, 1, len(FLIP_DIMS))
+    with pytest.raises(ValueError):
+        scoreCandidatesAllViews([], FakeCt(), [_cand(0.0)])
