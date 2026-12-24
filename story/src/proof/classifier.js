@@ -1,7 +1,6 @@
-import { AMBER, CYAN, GREY, INK, count, mix, ramp } from '../engine/diagram.js';
-import { drawAxes, drawScore, drawSeries, drawWall, percent, percent1 } from '../engine/charts.js';
+import { AMBER, CYAN, GREY, INK, count, mix, ramp } from './diagram.js';
+import { drawAxes, drawScore, drawSeries, drawWall, percent, percent1 } from './charts.js';
 
-const STAGE = 'The judge';
 const WALL = { x: 40, y: 20, w: 920 };
 const BLOCK_NOTE = 'two 3 × 3 × 3 convolutions, then halve the size';
 
@@ -12,7 +11,7 @@ function networkBeat({ json, images }) {
   const shapes = net.block_shapes;
   const threshold = json.evalTest.chosen_threshold.value;
   return {
-    stage: STAGE,
+    id: 'judge',
     shortTitle: 'The judge: a small 3D network',
     headline: 'The judge: a small 3D&nbsp;network',
     subtitle: 'The box goes through four stages. Each one looks for richer patterns and halves the size, until a few numbers remain. They become one score: how likely is this a nodule?',
@@ -57,7 +56,7 @@ function trapBeat({ json, images }) {
   const at = trap.at_threshold_0_5;
   const accuracy = at.accuracy_trap_context.accuracy_pct.toFixed(2);
   return {
-    stage: STAGE,
+    id: 'trap',
     shortTitle: '99.76% accurate, and useless',
     headline: `${accuracy}% accurate, and it found&nbsp;nothing`,
     subtitle: `Our first network learned a shortcut. Almost every suspect is harmless, so it answered “harmless” every time. That is right ${accuracy}% of the time, and it <b>misses every nodule</b>.`,
@@ -96,7 +95,7 @@ function balanceBeat({ json, images }) {
   const { epochs } = json.curveBalanced;
   const last = epochs[epochs.length - 1];
   return {
-    stage: STAGE,
+    id: 'balance',
     shortTitle: 'Show it both kinds equally',
     headline: 'Show it both kinds equally',
     subtitle: `We fed the network one nodule for every harmless spot. It started finding nodules: <b>${at.found} of ${at.total}</b>. But the same few nodules came round again and again, and it began to memorise them.`,
@@ -141,7 +140,7 @@ function augmentBeat({ json, images }) {
   const { config } = json.summaryBest;
   const foundIn = (key) => json[key].at_chosen_threshold.nodules.found;
   return {
-    stage: STAGE,
+    id: 'augment',
     shortTitle: 'Never the same box twice',
     headline: 'Never show it the same box&nbsp;twice',
     subtitle: `The fix for memorising: every time a box is used, it is flipped, turned, stretched and shifted at random. A nodule is still a nodule upside down. Found nodules rose from ${before.found} to <b>${at.found} of ${at.total}</b>.`,
@@ -167,7 +166,7 @@ function tradeoffBeat({ json }) {
   const low = evalVal.froc[0];
   const high = evalVal.froc[evalVal.froc.length - 1];
   return {
-    stage: STAGE,
+    id: 'line',
     shortTitle: 'More nodules, more false alarms',
     headline: 'Every extra nodule costs false&nbsp;alarms',
     subtitle: 'The network gives a score, and we choose where to draw the line. A lower line finds more nodules and raises more false alarms. We fixed it at <b>4 false alarms per scan</b>, using validation scans only, and never moved it again.',
@@ -204,7 +203,7 @@ function verdictBeat({ json, images }) {
   const at = evalTest.at_chosen_threshold;
   const hero = evalTest.protagonist.act1_nodule;
   return {
-    stage: STAGE,
+    id: 'test',
     shortTitle: 'The locked test',
     headline: `The locked test: ${at.nodules.found} of ${at.nodules.total}`,
     subtitle: `We opened the ${evalTest.data.scans} test scans once. With the line fixed in advance, the judge found <b>${at.nodules.found} of ${at.nodules.total} nodules</b>, at ${at.fp_per_scan.toFixed(1)} false alarms per scan. Our nodule was one of them.`,
@@ -239,7 +238,7 @@ function missBeat({ json, images }) {
     { image: images.failureCenter, score: failure.max_score, label: 'Missed', size: failure.diameter_mm, dash: [10, 8], y: 460 },
   ];
   return {
-    stage: STAGE,
+    id: 'miss',
     shortTitle: 'One it missed',
     headline: 'One it missed',
     subtitle: `This nodule is ${failure.diameter_mm.toFixed(1)} mm wide. The judge gave it <b>${failure.max_score.toFixed(2)}</b>, well below the line, so the system would have stayed silent.`,
@@ -260,6 +259,6 @@ function missBeat({ json, images }) {
   };
 }
 
-export const createClassifierBeats = (assets) => [
+export const classifierProofs = (assets) => [
   networkBeat, trapBeat, balanceBeat, augmentBeat, tradeoffBeat, verdictBeat, missBeat,
 ].map((create) => create(assets));

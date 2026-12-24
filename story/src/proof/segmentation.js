@@ -1,38 +1,6 @@
-import { AMBER, CYAN, GREY, INK, count, mix, ramp } from '../engine/diagram.js';
-import { drawAxes, drawSeries, drawWall, percent } from '../engine/charts.js';
-import { createOutline } from '../engine/outline.js';
-
-const SCOUT = 'The scout';
-const EXAM = 'The exam';
-const SCAN_VIEW = { fade: 1, yaw: -0.2, pitch: 0.12, distance: 3.2, vessels: 0.45 };
-
-function listBeat({ json }) {
-  const { scan, candidates } = json;
-  const spots = candidates.candidates.map(([x, y, z]) => {
-    const [ox, oy, oz] = scan.origin_xyz_mm;
-    const [sx, sy, sz] = scan.spacing_xyz_mm;
-    return [(z - oz) / sz, (y - oy) / sy, (x - ox) / sx];
-  });
-  return {
-    stage: SCOUT,
-    shortTitle: 'A new patient has no list',
-    headline: 'A new patient has no&nbsp;list',
-    subtitle: 'The judge only grades spots that somebody hands it. In LUNA16 that list comes in a file. A new patient walks in with a scan and <b>no file</b>. Without a list, the judge has nothing to look at.',
-    metric: 'So we need a scout: a network that reads the whole scan and writes the list itself.',
-    notes: 'This is the bridge between the two halves of the project. Watch the dots vanish: that is what happens to our classifier outside the benchmark. Segmentation is what turns a benchmark exercise into a system that takes a scan and returns nodules.',
-    volume: SCAN_VIEW,
-    spin: 0.05,
-    draw(d, t, { project }) {
-      spots.forEach((irc, i) => {
-        const gone = ramp(t, 2 + (i % 89) * 0.02, 0.5);
-        d.fade(1 - gone, () => {
-          const p = project(irc);
-          d.dot(p.x, p.y, 3, '#b9c4ca');
-        });
-      });
-    },
-  };
-}
+import { AMBER, CYAN, GREY, INK, count, mix, ramp } from './diagram.js';
+import { drawAxes, drawSeries, drawWall, percent } from './charts.js';
+import { createOutline } from './outline.js';
 
 function ballBeat({ json, images }) {
   const { scan } = json;
@@ -48,7 +16,7 @@ function ballBeat({ json, images }) {
   const steps = [-2, -1, 0, 1, 2, 3];
   const radius = nodule.diameter_mm / 2;
   return {
-    stage: SCOUT,
+    id: 'balls',
     shortTitle: 'No outlines, so we made balls',
     headline: 'No outlines, so we made&nbsp;balls',
     subtitle: 'To train a scout we need the right answer for every pixel. LUNA16 gives only a centre and a diameter. So we paint a <b>ball of that size</b> and tell the network: these pixels are nodule.',
@@ -86,7 +54,7 @@ function unetBeat({ json, images }) {
   const nodes = unetLayout(unet.level_shapes);
   const run = json.unetRun;
   return {
-    stage: SCOUT,
+    id: 'scout',
     shortTitle: 'The scout: a U-Net',
     headline: 'The scout: a&nbsp;U-Net',
     subtitle: 'It reads seven neighbouring slices and paints the middle one. Going <b>down</b>, it shrinks the image and learns what a nodule looks like. Going <b>up</b>, it brings the detail back and says exactly where.',
@@ -124,7 +92,7 @@ function trainingBeat({ json, images }) {
   const last = run.history.length;
   const [ball, paint] = [0, 96].map((offset) => createOutline(images.unetAnswer, offset));
   return {
-    stage: SCOUT,
+    id: 'overlap',
     shortTitle: 'Does it paint in the right place?',
     headline: 'Does it paint in the right&nbsp;place?',
     subtitle: `On nodules it never trained on, the scout's paint overlaps the ball with a Dice score of <b>${best['seg/dice'].toFixed(2)}</b>, where 1 is a perfect match. More important for us, it touches <b>${percent(best['seg/hit_rate'])}</b> of the nodules.`,
@@ -151,92 +119,12 @@ function trainingBeat({ json, images }) {
   };
 }
 
-/** The joined system's candidates for our patient, with voxel positions. */
-function heroCandidates(json) {
-  const { scan, joinedTest } = json;
-  const detail = joinedTest.protagonist_scan;
-  const [ox, oy, oz] = scan.origin_xyz_mm;
-  const [sx, sy, sz] = scan.spacing_xyz_mm;
-  const spots = detail.candidates.map(([x, y, z, voxels, prob, score, hit]) => ({
-    irc: [(z - oz) / sz, (y - oy) / sy, (x - ox) / sx], voxels, prob, score, hit,
-  }));
-  return { detail, spots, threshold: joinedTest.headline.threshold };
-}
-
-const SWEEP = { start: 1, seconds: 8 };
-
-function sweepBeat({ json }) {
-  const { scan, joinedVal } = json;
-  const { spots, detail } = heroCandidates(json);
-  const scout = joinedVal.unet_only;
-  const depth = scan.shape_irc[0];
-  const level = (t) => 1 - ramp(t, SWEEP.start, SWEEP.seconds);
-  return {
-    stage: SCOUT,
-    shortTitle: 'Sweep the whole scan',
-    headline: 'Sweep the whole scan',
-    subtitle: `Now the scout reads all ${depth} slices of our patient. Wherever it paints, touching pixels are joined into one spot. It hands over <b>${detail.candidates_total} spots</b>, with no list to help it.`,
-    metric: `On validation scans it reached ${scout.nodules.found} of ${scout.nodules.total} nodules, with about ${scout.fp_per_scan.toFixed(0)} false spots per scan. Too many to show a doctor, and exactly what the judge is for.`,
-    notes: 'The bright plane is the slice being read. Spots are real output of the trained network on this scan. The scout is set up to over-report, because a nodule it misses is lost for good, while a false spot can still be rejected in the next step. Compare that with the list from LUNA16: far fewer spots, and we made them ourselves.',
-    volume: { ...SCAN_VIEW, pitch: 0.3, distance: 3.3, vessels: 0.5 },
-    spin: 0.02,
-    animate: (t) => ({ slice: Math.max(0.02, level(t)), sliceAlpha: 0.72 * (1 - ramp(t, SWEEP.start + SWEEP.seconds, 1)) }),
-    draw(d, t, { project }) {
-      let passed = 0;
-      spots.forEach((spot) => {
-        if (spot.irc[0] / depth < level(t)) {
-          return;
-        }
-        passed += 1;
-        const p = project(spot.irc);
-        d.bracket(p.x, p.y, 7, { width: 1.8 });
-      });
-      d.text(String(passed), 40, 836, { size: 56, weight: 500 });
-      d.text('spots marked by the scout', 40, 870, { size: 22, color: GREY });
-    },
-  };
-}
-
-function judgeBeat({ json }) {
-  const { spots, detail, threshold } = heroCandidates(json);
-  const order = [...spots].sort((a, b) => a.score - b.score);
-  const found = detail.nodules.filter((n) => n.found).length;
-  const total = detail.nodules.length;
-  return {
-    stage: EXAM,
-    shortTitle: 'The judge clears the room',
-    headline: 'The judge clears the&nbsp;room',
-    subtitle: `Every spot goes to the judge, which throws out the ones below the line. In this patient, <b>${detail.candidates_total} spots become ${detail.kept}</b>. ${found} of the ${total} annotated nodules are still there, along with ${detail.false_alarms} false alarms.`,
-    metric: 'Nobody gave the system a hint. The only input was the scan.',
-    notes: `Spots disappear in order of their score, lowest first. Amber rings are kept spots that sit on an annotated nodule. Brackets alone are false alarms. This scan has ${total} annotated nodules, more than most, and it belongs to the test set, so neither network trained on it.`,
-    volume: { ...SCAN_VIEW, pitch: 0.12, distance: 3.1 },
-    spin: 0.045,
-    draw(d, t, { project }) {
-      const drop = ramp(t, 1.4, 4.5);
-      let left = 0;
-      order.forEach((spot, i) => {
-        const kept = spot.score > threshold;
-        const gone = !kept && i / order.length < drop * 1.02;
-        if (gone) {
-          return;
-        }
-        left += 1;
-        const p = project(spot.irc);
-        d.bracket(p.x, p.y, kept ? mix(7, 12, drop) : 7, { width: kept ? 2.4 : 1.6, color: CYAN });
-        d.fade(kept && spot.hit ? ramp(t, 6) : 0, () => d.ring(p.x, p.y, 19, { width: 3 }));
-      });
-      d.text(String(left), 40, 836, { size: 56, weight: 500 });
-      d.text('spots left', 40, 870, { size: 22, color: GREY });
-    },
-  };
-}
-
 function examBeat({ json, images }) {
   const test = json.joinedTest;
   const at = test.headline;
   const scout = test.unet_only.nodules;
   return {
-    stage: EXAM,
+    id: 'exam',
     shortTitle: 'The exam',
     headline: `From raw scan to answer: ${at.nodules.found}&nbsp;of&nbsp;${at.nodules.total}`,
     subtitle: `Scout and judge together, on ${test.scans} scans neither had seen, with every setting frozen beforehand. They found <b>${at.nodules.found} of ${at.nodules.total} nodules</b> at ${at.fp_per_scan.toFixed(1)} false alarms per scan.`,
@@ -264,7 +152,7 @@ function curveBeat({ json }) {
   const label = (v) => ({ 0.125: '⅛', 0.25: '¼', 0.5: '½' })[v] || String(v);
   const gap = Math.abs(joinedVal.headline.nodules.recall - joinedTest.headline.nodules.recall);
   return {
-    stage: EXAM,
+    id: 'curve',
     shortTitle: 'Did it hold up?',
     headline: 'Did it hold up on new&nbsp;scans?',
     subtitle: `Here is the whole system at every strictness level. The solid line is the test, the dashed line is what we saw on validation. At our setting they differ by <b>${(gap * 100).toFixed(0)} percentage points</b>.`,
@@ -307,7 +195,7 @@ function limitsBeat({ json }) {
     ['About a hundred test nodules is not many.', 'A handful of different patients would move the result by several points.'],
   ];
   return {
-    stage: EXAM,
+    id: 'limits',
     shortTitle: 'What we do not claim',
     headline: 'What we do not&nbsp;claim',
     subtitle: 'The result is real, and so are its limits. This is a student research prototype. It is not a diagnostic tool, and no patient should be assessed with it.',
@@ -325,38 +213,6 @@ function limitsBeat({ json }) {
   };
 }
 
-function endBeat({ json }) {
-  const { scan } = json;
-  const { spots, detail, threshold } = heroCandidates(json);
-  const hits = spots.filter((s) => s.score > threshold && s.hit);
-  const hero = scan.nodule;
-  const heroFound = detail.nodules.some((n) => n.found && Math.abs(n.diameter_mm - hero.diameter_mm) < 1e-6);
-  return {
-    stage: EXAM,
-    shortTitle: heroFound ? 'Found' : 'The one we were looking for',
-    headline: heroFound ? 'Found' : 'Not this one',
-    subtitle: heroFound
-      ? `${hero.diameter_mm.toFixed(1)} mm, among ${count(scan.voxels_total)} voxels, starting from nothing but the scan.`
-      : `The system missed the ${hero.diameter_mm.toFixed(1)} mm nodule we started with, and found others in the same patient.`,
-    metric: 'Code, results and this presentation: github.com/AhmedShehab1/pulmonary-nodule-cad',
-    footnote: 'LUNA16 (CC BY 4.0), LIDC-IDRI (CC BY 3.0). Pipeline patterns after Stevens, Antiga and Viehmann, Deep Learning with PyTorch. Research prototype, not a diagnostic tool.',
-    notes: 'Same scan and same nodule as the opening. The other rings are the other annotated nodules the system found in this patient. Leave this on screen during questions. Press G to jump to any scene.',
-    volume: { fade: 1, yaw: 0.3, pitch: 0.08, distance: 3.3, bones: 0.4 },
-    spin: 0.05,
-    draw(d, t, { project }) {
-      hits.forEach((spot, i) => {
-        const p = project(spot.irc);
-        d.fade(ramp(t, 1 + i * 0.2), () => d.ring(p.x, p.y, 11, { width: 2, color: '#b98a3a' }));
-      });
-      const p = project(hero.center_irc);
-      d.fade(ramp(t, 3), () => {
-        d.ring(p.x, p.y, 18, { width: 3.5, dash: heroFound ? null : [6, 5] });
-        d.text(`${hero.diameter_mm.toFixed(1)} mm`, p.x + 32, p.y + 8, { size: 26, color: AMBER, weight: 500 });
-      });
-    },
-  };
-}
-
-export const createSegmentationBeats = (assets) => [
-  listBeat, ballBeat, unetBeat, trainingBeat, sweepBeat, judgeBeat, examBeat, curveBeat, limitsBeat, endBeat,
+export const segmentationProofs = (assets) => [
+  ballBeat, unetBeat, trainingBeat, examBeat, curveBeat, limitsBeat,
 ].map((create) => create(assets));

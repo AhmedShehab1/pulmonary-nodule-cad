@@ -1,193 +1,253 @@
-import { activateStaticFallback, tryCreateStage } from '../../presentation/shared/fallback.js';
 import { waitForFonts } from '../../presentation/shared/fonts.js';
-import { bindInput } from '../../presentation/shared/input.js';
 import { createMotionPreference } from '../../presentation/shared/motion.js';
-import { createOverlay } from '../../presentation/shared/overlay.js';
-import { createTimeline } from '../../presentation/shared/timeline.js';
-import { parseInitialBeatIndex } from '../../presentation/shared/url.js';
 import { loadAssets } from './assets.js';
-import { createBeats, STAGES } from './beats/index.js';
-import { createDiagram, LOGICAL } from './engine/diagram.js';
-import { createVolumeView } from './engine/volume.js';
+import { createDirector } from './film/director.js';
+import { createScript } from './film/script/index.js';
+import { createChest } from './film/sets/chest.js';
+import { createHall } from './film/sets/hall.js';
+import { createNetwork } from './film/sets/network.js';
+import { createRace } from './film/sets/race.js';
+import { createSea } from './film/sets/sea.js';
+import { createValley } from './film/sets/valley.js';
+import { createExamWall, createStudyWall } from './film/sets/wall.js';
+import { createSound } from './film/sound.js';
+import { createType } from './film/type.js';
+import { createProof } from './proof/index.js';
+import { createUi, stillSource } from './ui.js';
 
-const SETTLED_SECONDS = 90; // reduced motion shows every scene in its final state
-const CROSSFADE_SECONDS = 0.45;
-const PORTRAIT_RATIO = 1.1;
+const SETS = {
+  chest: createChest, race: createRace, hall: createHall, network: createNetwork, wall: createStudyWall, sea: createSea, valley: createValley, exam: createExamWall,
+};
+const READING_WORDS_PER_SECOND = 2.6;
+const byId = (id) => document.getElementById(id);
 
-export const DEFAULT_VOLUME = Object.freeze({
-  yaw: 0.35, pitch: 0.1, distance: 3.5, tx: 0, ty: 0.02, tz: 0,
-  vessels: 1, haze: 1, bones: 0, slice: 0.6, sliceAlpha: 0, cut: 0, focus: 0, fade: 0,
-});
+/** Turns the tags of a beat into screen positions for this frame. */
+function placeTags(beat, { t, project }) {
+  return (beat.tags ? beat.tags(t) : []).map((tag) => ({ ...tag, ...(tag.world ? project(tag.world) : {}) }));
+}
 
-/** Where the 1000 x 900 picture sits: right of the text, or above it on a narrow screen. */
-function layoutRegion(width, height) {
-  const portrait = width / height < PORTRAIT_RATIO;
-  const box = portrait
-    ? { x: 0.04 * width, y: 0.03 * height, w: 0.92 * width, h: 0.55 * height }
-    : { x: 0.36 * width, y: 0.05 * height, w: 0.61 * width, h: 0.9 * height };
-  const scale = Math.min(box.w / LOGICAL.width, box.h / LOGICAL.height);
-  document.body.classList.toggle('portrait', portrait);
+function hasWebGl2() {
+  try {
+    return Boolean(document.createElement('canvas').getContext('webgl2'));
+  } catch {
+    return false;
+  }
+}
+
+/** The moving film. */
+function createLivePicture({ assets, beats, type, isReduced }) {
+  const director = createDirector({ canvas: byId('stage'), beats, makeSet: (name, gpu) => SETS[name](gpu, assets), isReduced });
+
+  /** Draws every beat once behind the loading bar, so nothing has to wait later. */
+  async function prepare(onProgress) {
+    for (let i = 0; i < beats.length; i++) {
+      director.prepare(i);
+      onProgress((i + 1) / beats.length);
+      await new Promise((resolve) => { requestAnimationFrame(resolve); });
+    }
+  }
+
   return {
-    x: box.x + (box.w - LOGICAL.width * scale) / 2,
-    y: box.y + (box.h - LOGICAL.height * scale) / 2,
-    scale,
+    director,
+    prepare,
+    go: (index) => director.go(index),
+    frame: (index, stamp) => type.pin(placeTags(beats[index], director.frame(stamp))),
+    still: (index, t) => type.pin(placeTags(beats[index], director.still(index, t))),
   };
 }
 
-function createTrack(beats) {
-  const root = document.getElementById('track');
-  root.innerHTML = STAGES.map((name) => `<span>${name}</span>`).join('');
-  return (beatIndex) => {
-    const active = STAGES.indexOf(beats[beatIndex].stage);
-    [...root.children].forEach((item, i) => {
-      item.className = i === active ? 'now' : i < active ? 'done' : '';
-    });
-  };
+/** Prepared stills, for browsers without WebGL 2. */
+function createStillPicture() {
+  const image = Object.assign(document.createElement('img'), { id: 'still', alt: '' });
+  byId('stage').replaceWith(image);
+  return { prepare() {}, go: (index) => { image.src = stillSource(index); }, frame() {}, still() {} };
 }
 
-function createPlayer({ volume, diagram, beats, motion }) {
-  let current = null;
-  let previous = null;
-  let region = null;
+/** Time to look and to read, for the mode that plays by itself. */
+function dwell(beat) {
+  const words = `${beat.title} ${beat.caption}`.replace(/<[^>]+>/g, ' ').split(/\s+/).length;
+  return Math.max(beat.hold || 0, (beat.wait || 0) + Math.max(beat.move || 0, 3) + words / READING_WORDS_PER_SECOND);
+}
 
-  function resize() {
-    const { innerWidth: width, innerHeight: height } = window;
-    region = layoutRegion(width, height);
-    volume.resize(width, height);
-    diagram.resize(width, height, region);
-  }
+function createShow({ beats, picture, type, proof, sound, ui, motion }) {
+  let index = -1;
+  let held = false;
+  let auto = false;
+  let autoAt = 0;
 
-  function enter(beat) {
-    previous = current;
-    current = { beat, start: performance.now(), scroll: 0 };
-  }
+  const refresh = () => ui.update(index, proof.isOpen() ? proof.notes() : null);
 
-  const age = (scene, now) => (motion.isReduced() ? SETTLED_SECONDS : (now - scene.start) / 1000);
-
-  /** Voxel coordinate to diagram coordinates, for marks that sit on the 3D volume. */
-  function projectVoxel(irc) {
-    const p = volume.project(irc);
-    const [x, y] = diagram.toLogical(p.x, p.y);
-    return { x, y, depth: p.depth, perMm: p.pxPerMm / region.scale };
-  }
-
-  function drawScene(scene, now, alpha) {
-    const visible = scene && scene.beat.draw && alpha > 0;
-    if (!visible) {
+  function go(next, options) {
+    const clamped = Math.max(0, Math.min(beats.length - 1, next));
+    proof.close();
+    if (clamped === index) {
+      refresh();
       return;
     }
-    diagram.begin(alpha);
-    scene.beat.draw(diagram, age(scene, now), { project: projectVoxel, scroll: scene.scroll });
+    index = clamped;
+    autoAt = performance.now() + dwell(beats[index]) * 1000;
+    picture.go(index);
+    type.show(beats[index], options);
+    sound.play(beats[index].sound);
+    window.history.replaceState(null, '', `#${index + 1}`);
+    refresh();
   }
 
-  function render(now, state) {
-    const seconds = age(current, now);
-    const drift = motion.isReduced() ? 0 : seconds * (current.beat.spin || 0);
-    const animated = current.beat.animate ? current.beat.animate(seconds) : {};
-    const center = { cx: region.x + 500 * region.scale, cy: region.y + 450 * region.scale };
-    volume.render({ ...state, ...animated, yaw: state.yaw + drift }, { ...center, focal: 1500 * region.scale });
-
-    const p = motion.isReduced() ? 1 : Math.min(1, (now - current.start) / 1000 / CROSSFADE_SECONDS);
-    diagram.clear();
-    drawScene(previous, now, 1 - p);
-    drawScene(current, now, p);
+  function next() {
+    if (proof.isOpen()) {
+      proof.close();
+      refresh();
+    } else {
+      go(index + 1);
+    }
   }
 
-  function scroll(step) {
-    current.scroll += step;
+  function details() {
+    if (proof.isOpen()) {
+      proof.step();
+    } else if (!proof.open(beats[index].proof || [])) {
+      ui.say('This scene has no details page');
+    }
+    refresh();
   }
 
-  window.addEventListener('resize', resize);
-  resize();
-  return { enter, render, scroll, beats };
+  function setAuto(on) {
+    auto = on;
+    autoAt = performance.now() + dwell(beats[index]) * 1000;
+    ui.say(on ? 'Playing by itself. Press A to stop' : 'Stopped');
+  }
+
+  function frame(stamp) {
+    requestAnimationFrame(frame);
+    if (held) {
+      return;
+    }
+    if (proof.isOpen()) {
+      proof.frame(performance.now());
+      return;
+    }
+    picture.frame(index, stamp);
+    if (auto && performance.now() > autoAt) {
+      if (index === beats.length - 1) {
+        setAuto(false);
+      } else {
+        go(index + 1);
+      }
+    }
+  }
+
+  /** Freezes the film at an exact moment, for stills and tests. */
+  function still(at, t) {
+    held = true;
+    index = at;
+    type.show(beats[at], { instant: true });
+    picture.still(at, t);
+  }
+
+  return {
+    go, next, back: () => (proof.isOpen() ? next() : go(index - 1)), details, still, refresh,
+    /** Up and down scroll inside a details page; down also opens it. */
+    scroll(step) {
+      if (proof.isOpen()) {
+        proof.scroll(step);
+      } else if (step < 0) {
+        details();
+      }
+    },
+    toggleAuto: () => setAuto(!auto),
+    closeProof: () => { proof.close(); refresh(); },
+    toggleMotion: () => ui.say(motion.toggle() ? 'Reduced motion on' : 'Reduced motion off'),
+    start: () => requestAnimationFrame(frame),
+    index: () => index,
+  };
 }
 
-function bindScroll(player) {
+function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen();
+  } else {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+}
+
+function bindKeys({ show, ui, sound, proof, last }) {
+  const keys = {
+    ArrowRight: show.next, ' ': show.next, PageDown: show.next, Enter: show.next,
+    ArrowLeft: show.back, PageUp: show.back,
+    ArrowDown: () => show.scroll(-1), ArrowUp: () => show.scroll(1),
+    Home: () => show.go(0), End: () => show.go(last),
+    d: show.details, n: ui.toggleNotes, g: ui.toggleOverview, o: ui.toggleOverview, a: show.toggleAuto,
+    s: () => ui.say(sound.toggle() ? 'Sound off' : 'Sound on'),
+    f: toggleFullscreen, m: show.toggleMotion, h: ui.toggleHelp, '?': ui.toggleHelp,
+    Escape: () => ui.close() || show.closeProof(),
+  };
   window.addEventListener('keydown', (event) => {
-    const step = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-    if (step) {
+    const action = [event.metaKey, event.ctrlKey, event.altKey].some(Boolean) ? null : keys[event.key] || keys[event.key.toLowerCase()];
+    if (action) {
       event.preventDefault();
-      player.scroll(step);
+      sound.start();
+      action();
     }
   });
-  window.addEventListener('wheel', (event) => player.scroll(-Math.sign(event.deltaY)), { passive: true });
 }
 
-function bindSwipe(timeline) {
-  let startX = null;
+function bindPointer({ show, sound, proof }) {
+  let startX = 0;
+  window.addEventListener('click', (event) => {
+    if (!event.target.closest('button, a, .panel, .proof-text')) {
+      sound.start();
+      show.next();
+    }
+  });
   window.addEventListener('touchstart', (event) => { startX = event.touches[0].clientX; }, { passive: true });
   window.addEventListener('touchend', (event) => {
-    const dx = event.changedTouches[0].clientX - startX;
-    if (Math.abs(dx) > 50) {
-      (dx < 0 ? timeline.nextBeat : timeline.previousBeat)();
+    if (event.changedTouches[0].clientX - startX > 60) {
+      show.go(show.index() - 1);
     }
   }, { passive: true });
+  window.addEventListener('wheel', (event) => proof.isOpen() && proof.scroll(-Math.sign(event.deltaY)), { passive: true });
 }
 
-function startLive({ player, beats, overlay, motion, firstBeat, onToggleMotion }) {
-  const setTrack = createTrack(beats);
-  const timeline = createTimeline({
-    beats: beats.map((beat) => ({ ...beat, camera: [0, 0, 0], state: beat.volume || {} })),
-    defaultState: DEFAULT_VOLUME,
-    isReducedMotion: motion.isReduced,
-    onBeatChange: (_beat, index, isStillCurrent) => {
-      player.enter(beats[index]);
-      setTrack(index);
-      overlay.showBeat(beats[index], index, isStillCurrent);
-    },
-  });
-  bindInput({
-    onNext: timeline.nextBeat,
-    onPrevious: timeline.previousBeat,
-    onToggleNotes: overlay.toggleNotes,
-    onToggleGrid: overlay.toggleGrid,
-    onToggleHelp: overlay.toggleHelp,
-    onToggleMotion,
-    onCloseOverlays: overlay.closeOverlays,
-  });
-  bindScroll(player);
-  bindSwipe(timeline);
-  timeline.goToBeat(firstBeat);
-
-  const frame = (now) => {
-    player.render(now, timeline.advance(now));
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-  return timeline;
+function firstBeat(count) {
+  const wanted = Number(window.location.hash.slice(1)) || Number(new URLSearchParams(window.location.search).get('beat')) || 1;
+  return Math.max(0, Math.min(count - 1, Math.round(wanted) - 1));
 }
 
 async function boot() {
   const [assets] = await Promise.all([loadAssets(), waitForFonts()]);
-  const beats = createBeats(assets);
-  const firstBeat = parseInitialBeatIndex(window.location.search, beats.length);
+  const { beats } = createScript(assets);
   const motion = createMotionPreference();
-  let navigation = null;
-  const overlay = createOverlay({
-    beats,
-    isReducedMotion: motion.isReduced,
-    onSelectBeat: (index) => navigation && navigation.goToBeat(index),
+  const type = createType(byId('film'));
+  const sound = createSound();
+  const proof = createProof({ root: byId('proof'), assets, isReduced: motion.isReduced });
+  const picture = hasWebGl2() ? createLivePicture({ assets, beats, type, isReduced: motion.isReduced }) : createStillPicture();
+  const actions = {};
+  const ui = createUi({ root: byId('ui'), beats, actions });
+  const show = createShow({ beats, picture, type, proof, sound, ui, motion });
+  Object.assign(actions, {
+    details: show.details, notes: ui.toggleNotes, overview: ui.toggleOverview, next: show.next, jump: show.go,
+    sound: () => { sound.start(); ui.say(sound.toggle() ? 'Sound off' : 'Sound on'); },
   });
-  overlay.scheduleToastFade();
-  const onToggleMotion = () => overlay.showToastMessage(motion.toggle() ? 'Reduced motion on' : 'Reduced motion off');
+  bindKeys({ show, ui, sound, proof, last: beats.length - 1 });
+  bindPointer({ show, sound, proof });
 
-  const volume = tryCreateStage(document.getElementById('stage'), (canvas) =>
-    createVolumeView(canvas, assets.images, assets.json.scan),
-  );
-  if (!volume) {
-    navigation = activateStaticFallback({
-      beats, initialBeatIndex: firstBeat, overlay, onToggleMotion, bindInputFn: bindInput,
-    });
-    return;
+  const still = new URLSearchParams(window.location.search).has('still');
+  if (!still) {
+    const bar = byId('loading');
+    await picture.prepare((share) => bar.style.setProperty('--share', share));
   }
-  const diagram = createDiagram(document.getElementById('diagram'));
-  const player = createPlayer({ volume, diagram, beats, motion });
-  navigation = startLive({ player, beats, overlay, motion, firstBeat, onToggleMotion });
+  document.body.classList.add('open');
+  show.go(firstBeat(beats.length), { delay: 0 });
+  if (!still) {
+    show.start();
+    setTimeout(() => ui.say('Right arrow to continue. D shows the details behind a scene. A plays it by itself', 7), 3200);
+  }
+  window.__film = { ...show, beats, proof, picture };
+  document.body.classList.toggle('no-webgl', !hasWebGl2());
   document.body.dataset.ready = 'true';
 }
 
 boot().catch((error) => {
-  document.getElementById('h').textContent = 'The story could not load';
-  document.getElementById('s').textContent = `${error.message}. Serve the repository root over http, or open the built file.`;
-  document.getElementById('txt').style.opacity = 1;
+  byId('film').innerHTML = `<div class="film-text at-left on"><h1 class="film-title">The film could not load</h1><p class="film-caption">${error.message}</p></div>`;
+  throw error;
 });

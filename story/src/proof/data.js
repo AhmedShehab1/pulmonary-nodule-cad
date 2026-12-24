@@ -1,6 +1,4 @@
-import { AMBER, CYAN, GREY, INK, count, mix, ramp } from '../engine/diagram.js';
-
-const STAGE = 'The data';
+import { AMBER, CYAN, GREY, INK, count, mix, ramp } from './diagram.js';
 
 function drawHistogram(d, scan, box, reveal) {
   const { edges, counts } = scan.histogram;
@@ -20,7 +18,7 @@ function clipBeat({ json, images }) {
   const box = { x: 60, y: 560, w: 880, h: 220 };
   const share = ((100 * scan.voxels_below_minus_1000) / scan.voxels_total).toFixed(0);
   return {
-    stage: STAGE,
+    id: 'range',
     shortTitle: 'Keep the range that matters',
     headline: 'Keep the range that matters',
     subtitle: `CT values are Hounsfield units: air is −1000, water is 0. This file runs from ${count(scan.hu_min)} to ${count(scan.hu_max)}. We clip it to −1000…1000, so scanner padding and dense bone stop stretching the scale.`,
@@ -56,36 +54,6 @@ function toVoxel([x, y, z], scan) {
   return [(z - oz) / sz, (y - oy) / sy, (x - ox) / sx];
 }
 
-function suspectsBeat({ json }) {
-  const { scan, candidates, summaryBest } = json;
-  const spots = candidates.candidates.map(([x, y, z, positive]) => ({ irc: toVoxel([x, y, z], scan), positive }));
-  const total = candidates.full_scan_counts;
-  const split = [summaryBest.data.train, summaryBest.data.val];
-  const all = split.reduce((sum, part) => sum + part.candidate_count, 0);
-  const real = split.reduce((sum, part) => sum + part.positive_count, 0);
-  return {
-    stage: STAGE,
-    shortTitle: 'A list of suspects',
-    headline: `${total.total} suspects, ${total.positives}&nbsp;nodules`,
-    subtitle: `LUNA16 comes with a list of spots worth checking. In this patient it holds ${total.total}: <b>${total.positives} are nodules</b>, and the other ${total.negatives} are not.`,
-    metric: `Across the scans we trained and validated on: ${count(all)} spots, ${count(real)} real. That is 1 in ${count(all / real)}.`,
-    notes: 'Every dot is a real row of candidates_V2.csv for this scan, placed at its real position in the lung. Rings mark the rows labelled 1. We use version 2 of the list because it contains more of the annotated nodules than version 1. This extreme imbalance drives everything that happens in the next chapter.',
-    volume: { fade: 1, yaw: -0.25, pitch: 0.12, distance: 3.2, vessels: 0.35, haze: 1 },
-    spin: 0.05,
-    draw(d, t, { project }) {
-      spots.forEach((spot, i) => {
-        const p = project(spot.irc);
-        d.fade(ramp(t, 0.6 + (i % 97) * 0.02, 0.4), () => {
-          if (spot.positive) {
-            d.fade(ramp(t, 3.4), () => d.ring(p.x, p.y, 13, { width: 3 }));
-          }
-          d.dot(p.x, p.y, spot.positive ? 4 : 3, spot.positive && t > 3.4 ? AMBER : '#b9c4ca');
-        });
-      });
-    },
-  };
-}
-
 function matchBeat({ json, images }) {
   const { scan } = json;
   const { nodule, crop } = scan;
@@ -105,7 +73,7 @@ function matchBeat({ json, images }) {
     ];
   };
   return {
-    stage: STAGE,
+    id: 'match',
     shortTitle: 'Same spot, two addresses',
     headline: 'Same spot, two&nbsp;addresses',
     subtitle: 'The suspect list has positions but no sizes. The doctors\' answer key has sizes, but its centres are slightly different. We call them the same nodule when they differ by at most <b>a quarter of the diameter</b> on every axis.',
@@ -164,7 +132,7 @@ function coordinatesBeat({ json, images }) {
   const k = side / scan.shape_irc[1];
   const target = [at.x + col * k, at.y + row * k];
   return {
-    stage: STAGE,
+    id: 'address',
     shortTitle: 'From millimetres to an array index',
     headline: 'From millimetres to an array index',
     subtitle: 'The files locate a nodule in millimetres inside the patient. The computer needs a slice, a row and a column. Two steps get us there, and one trap: <b>the order flips</b>.',
@@ -202,36 +170,19 @@ function coordinatesBeat({ json, images }) {
   };
 }
 
-function cropCorners([index, row, col]) {
-  const range = (center, size) => [center - size / 2, center + size / 2];
-  const [is, rs, cs] = [range(index, 32), range(row, 48), range(col, 48)];
-  return is.flatMap((i) => rs.flatMap((r) => cs.map((c) => [i, r, c])));
-}
-
-const BOX_EDGES = [[0, 1], [0, 2], [1, 3], [2, 3], [4, 5], [4, 6], [5, 7], [6, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-
 function cropBeat({ json, images }) {
   const { scan } = json;
-  const corners = cropCorners(scan.nodule.center_irc);
   const share = ((100 * scan.crop_voxels) / scan.voxels_total).toFixed(2);
   const mm = [32 * scan.spacing_xyz_mm[2], 48 * scan.spacing_xyz_mm[1]];
-  const OPEN = 4.2;
+  const OPEN = 0.2;
   return {
-    stage: STAGE,
+    id: 'box',
     shortTitle: 'Cut out one small box',
     headline: 'Cut out one small&nbsp;box',
     subtitle: `The judge never sees the whole scan. For each suspect we cut a box of 32 slices, 48 × 48 voxels each, with the suspect in the middle. That is ${count(scan.crop_voxels)} numbers: <b>${share}% of the scan</b>.`,
     metric: `In the body, the box is ${mm[0].toFixed(0)} mm tall and ${mm[1].toFixed(0)} mm wide.`,
-    notes: 'First you see where the box sits in the patient. Then it opens into its 32 real slices, in order. The nodule fades in and out over the middle slices, while vessels continue through. That difference is what a 3D network can use and a single slice cannot show. In the code this is LunaDataset, tensor shape (1, 32, 48, 48).',
-    volume: { fade: 1, yaw: 0.45, pitch: 0.1, distance: 2.5, vessels: 0.8 },
-    delayed: [{ delayMs: 3600, durationMs: 700, state: { fade: 0 } }],
-    draw(d, t, { project }) {
-      d.fade(ramp(t, 0.8) * (1 - ramp(t, OPEN - 0.6, 0.6)), () => {
-        const points = corners.map((corner) => project(corner));
-        BOX_EDGES.forEach(([a, b]) => d.line([[points[a].x, points[a].y], [points[b].x, points[b].y]], { color: CYAN, width: 2 }));
-        const p = project(scan.nodule.center_irc);
-        d.ring(p.x, p.y, 9, { width: 2.5 });
-      });
+    notes: 'These are the 32 real slices of the box, in order. The nodule fades in and out over the middle slices, while vessels continue through. That difference is what a 3D network can use and a single slice cannot show. In the code this is LunaDataset, tensor shape (1, 32, 48, 48).',
+    draw(d, t) {
       for (let k = 0; k < 32; k++) {
         const x = 40 + (k % 8) * 117;
         const y = 90 + Math.floor(k / 8) * 160;
@@ -271,7 +222,7 @@ function cacheBeat({ json }) {
   ];
   const full = (total * slow) / 1000;
   return {
-    stage: STAGE,
+    id: 'cache',
     shortTitle: 'Open each scan once',
     headline: 'Open each scan once, not every&nbsp;time',
     subtitle: 'Cutting one small box means loading a whole scan from disk, and training asks for hundreds of thousands of boxes. So we cut each box once, compress it, and keep it. Every later pass reads only the box.',
@@ -314,7 +265,7 @@ function splitBeat({ json }) {
   const columns = 37;
   const step = 25;
   return {
-    stage: STAGE,
+    id: 'split',
     shortTitle: 'Split by scan, never by box',
     headline: 'Split by scan, never by&nbsp;box',
     subtitle: 'Boxes cut from the same scan look alike. If some land in training and others in the check, the score is flattering and wrong. So each scan goes, whole, to <b>one side only</b>.',
@@ -341,6 +292,6 @@ function splitBeat({ json }) {
   };
 }
 
-export const createDataBeats = (assets) => [
-  clipBeat, suspectsBeat, matchBeat, coordinatesBeat, cropBeat, cacheBeat, splitBeat,
+export const dataProofs = (assets) => [
+  clipBeat, matchBeat, coordinatesBeat, cropBeat, cacheBeat, splitBeat,
 ].map((create) => create(assets));

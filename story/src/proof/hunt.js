@@ -1,31 +1,4 @@
-import { AMBER, CYAN, GREY, INK, count, mix, ramp } from '../engine/diagram.js';
-
-const HERO_VIEW = { fade: 1, yaw: 0.3, pitch: 0.08, distance: 3.3 };
-
-function titleBeat({ json }) {
-  const { scan } = json;
-  const nodule = scan.nodule;
-  return {
-    stage: 'The hunt',
-    shortTitle: 'One nodule in 62 million voxels',
-    headline: 'One nodule in 62&nbsp;million voxels',
-    subtitle: `This is a real chest CT: ${count(scan.voxels_total)} measurements of one patient. Somewhere inside is a nodule ${nodule.diameter_mm.toFixed(1)} mm wide. We built a system that finds it.`,
-    footnote: 'LUNA16 (CC BY 4.0), LIDC-IDRI (CC BY 3.0). Research prototype, not a diagnostic tool.',
-    notes: `Everything you see on the right is the actual scan, drawn live from its voxels. The chest has ${scan.shape_irc.join(' × ')} voxels. A ball with the nodule's diameter covers ${scan.nodule_ball_voxels} of them. The same patient and the same nodule come back in every chapter. The nodule was chosen by a rule written before we saw any model output: the validation nodule closest to the median diameter.`,
-    volume: { ...HERO_VIEW, bones: 0.55 },
-    spin: 0.055,
-    draw(d, t, { project }) {
-      const p = project(nodule.center_irc);
-      const show = ramp(t, 3.2, 1.2);
-      d.fade(show, () => {
-        const radius = mix(60, 15, show);
-        d.ring(p.x, p.y, radius, { width: 2.5 });
-        d.line([[p.x + radius, p.y - radius], [p.x + 70, p.y - 70], [p.x + 90, p.y - 70]], { color: AMBER, width: 1.5 });
-        d.text(`${nodule.diameter_mm.toFixed(1)} mm`, p.x + 98, p.y - 63, { size: 24, color: AMBER, weight: 500 });
-      });
-    },
-  };
-}
+import { AMBER, CYAN, GREY, INK, count, mix, ramp } from './diagram.js';
 
 const SCROLL_SECONDS = 9;
 
@@ -44,7 +17,7 @@ function findItBeat({ json, images }) {
   const at = { x: 80, y: 20 };
   const k = side / scan.shape_irc[1];
   return {
-    stage: 'The hunt',
+    id: 'find',
     shortTitle: 'Can you find it?',
     headline: 'Can you find it?',
     subtitle: `A radiologist reads the scan one slice at a time. This one has ${scan.shape_irc[0]} slices, and the nodule appears on about ${scan.nodule_ball_slices} of them.`,
@@ -76,7 +49,7 @@ function planBeat({ json, images }) {
   const { scan } = json;
   const slice = scan.slices.indices.findIndex((i) => i >= scan.nodule.center_irc[0]);
   return {
-    stage: 'The hunt',
+    id: 'plan',
     shortTitle: 'A scout and a judge',
     headline: 'A scout and a&nbsp;judge',
     subtitle: 'The system has two networks. The <b>scout</b> sweeps the whole scan and marks suspicious spots. The <b>judge</b> looks closely at each spot and decides. We built the judge first, because a public list of spots let us train it on its own.',
@@ -111,4 +84,4 @@ function planBeat({ json, images }) {
   };
 }
 
-export const createHuntBeats = (assets) => [titleBeat(assets), findItBeat(assets), planBeat(assets)];
+export const huntProofs = (assets) => [findItBeat(assets), planBeat(assets)];

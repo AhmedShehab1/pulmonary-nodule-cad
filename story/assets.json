@@ -18,7 +18,9 @@
     "evalNoise1": "presentation/assets/act-2/runs/2026-12-12_14.37.07_balanced_aug_s1/eval_val.json",
     "evalNoise2": "presentation/assets/act-2/runs/2026-12-12_15.24.17_balanced_aug_s2/eval_val.json",
     "evalPlain1": "presentation/assets/act-2/runs/2026-12-12_15.02.18_balanced_aug_nonoise_s1/eval_val.json",
-    "evalPlain2": "presentation/assets/act-2/runs/2026-12-12_15.48.35_balanced_aug_nonoise_s2/eval_val.json"
+    "evalPlain2": "presentation/assets/act-2/runs/2026-12-12_15.48.35_balanced_aug_nonoise_s2/eval_val.json",
+    "film": "presentation/assets/story/film/film.json",
+    "archive": "presentation/assets/story/film/archive.json"
   },
   "images": {
     "volumeHu": "presentation/assets/story/volume_hu.webp",
@@ -34,6 +36,13 @@
     "huRaw": "presentation/assets/act-1/beat04_hu_raw.png",
     "huClipped": "presentation/assets/act-1/beat04_hu_clipped.png",
     "failureCenter": "presentation/assets/act-2/crops/beat08_failure_crop_center.png",
-    "heroCenter": "presentation/assets/act-2/crops/beat07_protagonist_crop_center.png"
+    "heroCenter": "presentation/assets/act-2/crops/beat07_protagonist_crop_center.png",
+    "filmLight": "presentation/assets/story/film/light.webp",
+    "filmDetail": "presentation/assets/story/film/detail_hu.webp",
+    "filmDetailLight": "presentation/assets/story/film/detail_light.webp",
+    "filmLand": "presentation/assets/story/film/land.png",
+    "archive": "presentation/assets/story/film/archive.webp",
+    "classifierVolumes": "presentation/assets/story/film/classifier_volumes.png",
+    "unetDecks": "presentation/assets/story/film/unet_decks.webp"
   }
 }

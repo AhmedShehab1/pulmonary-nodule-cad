@@ -34,7 +34,10 @@ CROP_IRC = (32, 48, 48)
 LUNG_LABELS = (3, 4)  # left and right lung in seg-lungs-LUNA16; 5 is the trachea
 # A loop of bowel under the left lung that LUNA16's lung mask labels as lung in this scan:
 # centre and half-axes in voxels (index, row, col). Hidden in the 3D view only.
-BOWEL_CENTER_IRC, BOWEL_HALF_IRC = (64, 216, 380), (38, 58, 56)
+BOWEL_IRC = ((64, 216, 380), (38, 58, 56))
+# Two flat streaks left by the heartbeat between neighbouring slices, next to the heart. They
+# are motion, not anatomy. Hidden in the 3D view only.
+STREAKS_IRC = (((116, 252, 338), (7, 26, 26)), ((93, 198, 345), (7, 44, 36)))
 HU_EDGES = np.arange(-3050, 3101, 50)
 
 
@@ -58,15 +61,38 @@ def save_webp(path: Path, image_a: np.ndarray, quality: int) -> None:
     Image.fromarray(image_a).save(path, quality=quality, method=6)
 
 
+def in_ellipsoid(shape: Sequence[int], center: Sequence[int], half: Sequence[int]) -> np.ndarray:
+    """Boolean mask of an axis-aligned ellipsoid given in voxels."""
+    grids = np.ogrid[tuple(slice(0, n) for n in shape)]
+    return sum(((g - c) / h) ** 2 for g, c, h in zip(grids, center, half)) <= 1
+
+
 def lung_display_mask(lung_a: np.ndarray) -> np.ndarray:
     """Lungs pulled in by about 3 mm, so resampling cannot blend in the dense tissue next to them.
 
     Display only: the pipeline itself never uses a lung mask.
     """
     inside = ndimage.binary_erosion(np.isin(lung_a, LUNG_LABELS), iterations=3)
-    grids = np.ogrid[tuple(slice(0, n) for n in inside.shape)]
-    distance = sum(((g - c) / h) ** 2 for g, c, h in zip(grids, BOWEL_CENTER_IRC, BOWEL_HALF_IRC))
-    return inside & (distance > 1)
+    return inside & ~in_ellipsoid(inside.shape, *BOWEL_IRC)
+
+
+def clear_lung_noise(hu_a: np.ndarray, inside: np.ndarray, spacing_irc: np.ndarray, nodule_mask: np.ndarray) -> np.ndarray:
+    """Quieten scanner noise between the vessels, so it does not render as solid streaks.
+
+    Display only. A structure is kept when, after light smoothing, it is connected to something
+    clearly denser than lung; annotated nodules are always kept. Everything else inside the
+    lung is levelled to at most the density of quiet lung tissue.
+    """
+    smooth = ndimage.gaussian_filter(hu_a, 0.9 / spacing_irc)
+    near = ndimage.binary_dilation(inside, iterations=1)
+    labels, _ = ndimage.label((smooth > -690) & near)
+    strong = np.unique(labels[(smooth > -430) & near])
+    keep = np.isin(labels, strong[strong > 0]) | ndimage.binary_dilation(nodule_mask, iterations=1)
+    for center, half in STREAKS_IRC:
+        keep &= ~in_ellipsoid(keep.shape, center, half)
+    soft = np.clip(ndimage.gaussian_filter(ndimage.binary_dilation(keep, iterations=1).astype(np.float32), 0.8), 0, 1)
+    quiet = np.minimum(ndimage.gaussian_filter(hu_a, 2.0 / spacing_irc), -800)
+    return np.where(near, soft * hu_a + (1 - soft) * quiet, hu_a)
 
 
 def export_volume(out: Path, hu_a: np.ndarray, inside: np.ndarray, sizes_mm: tuple[np.ndarray, float]) -> dict:
@@ -149,7 +175,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     hero = AnnotationTuple(tuple(protagonist["annotation_xyz_mm"]), protagonist["diameter_mm"])
     hero_mask = buildNoduleMask(raw_a.shape, [hero], image.GetOrigin(), image.GetSpacing(), direction_a)
 
+    all_mask = buildNoduleMask(raw_a.shape, annotations, image.GetOrigin(), image.GetSpacing(), direction_a)
+    inside = lung_display_mask(lung_a)
+    quiet_a = clear_lung_noise(np.clip(raw_a, -1000, 600).astype(np.float32), inside, spacing_irc, all_mask)
+
     args.out.mkdir(parents=True, exist_ok=True)
+    np.save(args.data_dir / "quiet_hu.npy", quiet_a.astype(np.float16))
     crop = np.clip(raw_a[crop_bounds(protagonist["center_irc"], raw_a.shape)], -1000, 1000)
     save_webp(args.out / "crop.webp", tile_atlas(window8(crop, -1000, 400), 8), 90)
     facts = {
@@ -166,7 +197,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
             for a in annotations
         ],
-        "volume": export_volume(args.out, raw_a, lung_display_mask(lung_a), (spacing_irc, args.voxel_mm)),
+        "volume": export_volume(args.out, quiet_a, inside, (spacing_irc, args.voxel_mm)),
         "slices": export_slices(args.out, raw_a, step=2, size=400),
         "crop": {"shape_irc": list(CROP_IRC), "columns": 8, "hu_window": [-1000, 400]},
     }
