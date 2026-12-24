@@ -159,7 +159,8 @@ const smooth = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3
 
 /**
  * The reading-room light box: one film sheet with 20 real slices of the scan. `fly` lifts the
- * pictures off and lays each one at its true height in the body.
+ * pictures off and lays each one at its true height in the body. `alone` darkens every film
+ * except the one with our nodule.
  */
 export function createLightBox({ image, scan, films, sliceHeight, width }) {
   const { slices } = scan;
@@ -172,7 +173,7 @@ export function createLightBox({ image, scan, films, sliceHeight, width }) {
   const group = new THREE.Group();
   group.add(box.group, plates.mesh);
 
-  function place(object, i, { fly, plate }) {
+  function place(object, i, { fly, plate, alone }) {
     const p = smooth((fly * 1.7 - (i / order.length) * 0.7));
     const [col, row] = [i % COLUMNS, Math.floor(i / COLUMNS)];
     const lift = Math.sin(Math.PI * p) * 1.1;
@@ -180,7 +181,8 @@ export function createLightBox({ image, scan, films, sliceHeight, width }) {
     object.position.set(at((col - 2) * CELL, 0), at((1.5 - row) * CELL, sliceHeight(slices.indices[order[i]])), at(0, 0) + lift);
     object.rotation.x = at(0, Math.PI / 2);
     object.scale.setScalar(at(TILE, width));
-    return plate * at(1, 0.30);
+    const ours = slices.indices[order[i]] === scan.nodule.center_irc[0];
+    return plate * at(1, 0.30) * (ours ? 1 : 1 - 0.95 * alone);
   }
 
   function update(p, t) {

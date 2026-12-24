@@ -23,14 +23,14 @@ export function huntScenes({ json }, { hero, sheetPoint }) {
         {
           title: 'Here.', caption: `It is on ${scan.nodule_ball_slices} of the scan's ${scan.shape_irc[0]} slices.`,
           at: 'left', move: 3.2, sound: 'pass', proof: ['find'],
-          pose: (t) => ({ film: 1, plate: 1, dist: 1.25 - drift(t, 0.004), fov: 32, tx: spot.x, ty: spot.y, tz: 0, px: 0.22 }),
+          pose: (t) => ({ film: 1, plate: 1, alone: 1, dist: 1.32 - drift(t, 0.004), fov: 32, tx: spot.x, ty: spot.y, tz: 0, px: 0.66 }),
           tags: (t) => [{ world: spot, text: '', kind: 'ring', alpha: ramp(t, 3, 0.6) }, { world: spot, text: width, kind: 'note', alpha: ramp(t, 3.5, 0.6) }],
           notes: 'Let them see how small and faint it is. It is easy to mistake for a vessel seen end-on. This nodule is our main character: the same one comes back in every chapter. We did not pick it by hand. A rule written before we saw any prediction chose it: from a fixed sample of scans, the nodule closest to the median size. Its scan belongs to the locked test set, so no network ever learned from it.',
         },
         {
-          title: 'Stack them, and you get a person.', caption: '', at: 'left', move: 5.5, sound: 'lift', wait: 1.2,
+          title: 'Stack them, and you get a person.', caption: '', at: 'left', move: 5.5, sound: 'lift', wait: 2.8,
           pose: (t) => ({ ...ribs, film: 0, fly: 1, plate: 0, dist: 6.6, yaw: 0.62 + drift(t, 0.02), pitch: 0.16, fov: 32, px: 0.24 }),
-          timing: { film: [0.4, 2.2], fly: [0, 4.2], plate: [4.3, 1.8], bones: [3.6, 2.2], vessels: [3.9, 2.0], haze: [3.9, 2.2], glow: [2.2, 2.5] },
+          timing: { alone: [0, 0.8], film: [0.4, 2.2], fly: [0, 4.2], plate: [4.3, 1.8], bones: [3.6, 2.2], vessels: [3.9, 2.0], haze: [3.9, 2.2], glow: [2.2, 2.5] },
           notes: 'The films lift off the box and settle at their true height in the body. Everything from here on is this one scan, drawn live from its measurements. Nothing is a stock model.',
         },
       ],

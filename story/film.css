@@ -244,6 +244,7 @@ body.idle {
 
 .tag.note {
   color: var(--amber);
+  text-shadow: 0 0 0.4vh #000, 0 0 0.9vh #000, 0 0 1.8vh #000;
   text-indent: 7vh;
   line-height: 0;
 }

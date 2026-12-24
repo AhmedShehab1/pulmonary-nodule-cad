@@ -218,7 +218,7 @@ function endScenes({ json }, { sheetPoint }) {
         {
           title: heroFound ? 'Found.' : 'It missed ours.', caption: `${ours.diameter_mm.toFixed(1)} mm, among ${count(json.scan.voxels_total)} voxels.<br>Everything you saw was real data.`,
           at: 'left', size: 'huge', move: 6.5, wait: 4, sound: 'home', proof: [],
-          pose: (t) => ({ film: 1, plate: 1, fly: 0, dist: 9.0 - drift(t, 0.02), fov: 32, px: 0.33, py: 0.02, yaw: -0.04 }),
+          pose: (t) => ({ film: 1, plate: 1, fly: 0, dist: 10.2 - drift(t, 0.02), fov: 32, px: 0.43, py: 0.02, yaw: -0.04 }),
           timing: { bones: [0, 1.6], vessels: [0, 1.8], haze: [0, 1.8], lamps: [0, 1.4], glow: [0, 2], plate: [0.8, 1], fly: [1.2, 4.4], film: [3, 2.4] },
           tags: (t) => [{ world: sheetPoint, text: '', kind: `ring tiny${heroFound ? '' : ' dashed'}`, alpha: ramp(t, 7, 0.8) }],
           notes: 'Leave this on screen for questions. Press G to jump to any scene, and D inside a scene for its details. Credits: LUNA16 (CC BY 4.0), LIDC-IDRI (CC BY 3.0). The pipeline follows ideas from Deep Learning with PyTorch by Stevens, Antiga and Viehmann.',

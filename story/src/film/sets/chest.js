@@ -21,7 +21,7 @@ export const CHEST_DEFAULTS = Object.freeze({
   vessels: 0, bones: 0, haze: 0, blush: 0, key: 1, ambient: 1, glow: 0,
   lamp: 0, lamps: 0, nodule: 0, ball: 0, sheetX: 0, sheetY: 0, sheetZ: 0, sheetXOn: 0, sheetYOn: 0, sheetZOn: 0,
   rest: 1, hole: 0, cube: 0, cubeFill: 0, lift: 0, spin: 0, leaves: 0, leaf: 16,
-  film: 0, flicker: 0, fly: 0, plate: 0,
+  film: 0, flicker: 0, fly: 0, plate: 0, alone: 0,
   land: 0, rise: 0, clip: 0, day: 0, sunHeight: 9, sunTurn: 0,
   suspects: 0, turn: 0, suspectGlow: 1, spots: 0, sweep: 9, drop: 0, ring: 0,
 });
