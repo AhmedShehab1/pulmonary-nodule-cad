@@ -1,4 +1,6 @@
-# Pulmonary Nodule CAD — Three-Act Story & Visual Contract
+# Pulmonary Nodule CAD — Story & Visual Contract
+
+> **Current presentation: `story/`** (one continuous deck, see [The story deck](#the-story-deck-story)). `act-1-data-refinery/` and `act-2-verdict/` are the earlier three-act version. They still build and are kept for reference; their beat tables below describe them, not the new deck. The integrity rules apply to both.
 
 ## Thesis Candidate
 > Almost every candidate in a CT scan is noise; we built the pipeline that turns one real scan into evidence a model can learn from, and we show what it finds and what it misses.
@@ -27,7 +29,7 @@
 ## Real vs Illustration Rule
 - Use **real LUNA16 data** whenever an image or number serves as evidence (exported via notebooks and tracked in `presentation/assets/README.md`).
 - Use **procedural graphics** only as conceptual metaphor (e.g., candidate point cloud, coordinate lattice, cache ring, split arc).
-- Label any procedural medical imagery explicitly as **`illustration`** on screen and in speaker notes.
+- Label any procedural medical imagery explicitly as **`illustration`** on screen and in speaker notes. (The story deck contains none.)
 
 ## Integrity Rules
 - **No hand-typed metrics**: Every number on screen or in notes must trace to a repo file, a notebook output, or a cited source.
@@ -184,15 +186,52 @@ Each FROC row reads its threshold from that split's own score curve to match the
 | `4.0` | `0.890431` | `352` | `0.924` (`0.9236`) | `93 / 105` | `0.886` (`0.8857`) |
 | `8.0` | `0.607684` | `704` | `0.972` (`0.9722`) | `99 / 105` | `0.943` (`0.9429`) |
 
-### Act III — Full-CT Segmentation *(Owner: TBD)*
+### Act III — Full-CT Segmentation
 
-| ID | One-Sentence Message | Evidence Source | Status |
-| --- | --- | --- | --- |
-| | | | |
+Told in the story deck, scenes 18-25. Ground truth is the ball mask described in the Act III pre-registration.
+
+---
+
+## The Story Deck (`story/`)
+
+One continuous story about one real patient: the pre-registered protagonist nodule is hunted from the raw scan to the final answer. The two networks have one plain name each, used everywhere: the U-Net is **the scout** (where to look) and the 3D CNN is **the judge** (is it a nodule).
+
+**What changed from the three acts, and why**
+- The chest is the real scan, ray-marched live. No procedural anatomy is left, so nothing needs the `illustration` label.
+- A picture must explain its sentence. Decorative objects (glowing nodule in a wire box, glass cube, cache ring) were replaced by the real numbers, slices and timings they stood for.
+- Text sits beside the picture, never on top of it.
+- The unrecorded `subset0` noise pilot is gone. The noise result now cites only recorded runs.
+- Ring (amber) = ground truth. Corner brackets (cyan) = model. Solid = found, dashed = missed.
+
+**Where every number comes from**: `story/assets.json` lists the only files the deck may read. A missing file stops the build; there are no default values. `npm run test:story` compares the headline numbers with those files.
+
+| # | Scene | Main sources |
+| --- | --- | --- |
+| 1 | One nodule in 62 million voxels | `assets/story/scan.json`, `volume_*.webp` |
+| 2 | Can you find it? | `slices.webp`, `scan.json` |
+| 3 | A scout and a judge | `scan.json` |
+| 4 | Keep the range that matters | `scan.json` histogram, `act-1/beat04_hu_*.png` |
+| 5 | A list of suspects | `act-1/beat02_candidates.json`, Act II `run_summary.json` |
+| 6 | Same spot, two addresses | `scan.json`, `crop.webp` |
+| 7 | From millimetres to an array index | `scan.json` |
+| 8 | Cut out one small box | `crop.webp`, `scan.json` |
+| 9 | Open each scan once | `benchmarks/benchmark_cache_i16_result.json` |
+| 10 | Split by scan, never by box | `run_summary.json`, `eval_test.json`, `scan.json` |
+| 11 | The judge: a small 3D network | `activations.json`, `classifier_maps.webp` |
+| 12-14 | Accuracy trap, balance, augmentation | `nodules_val.json` (flags checked against each `eval_val.json`), curves |
+| 15 | More nodules, more false alarms | `eval_val.json` |
+| 16-17 | The locked test, one it missed | `eval_test.json` (never re-run) |
+| 18 | A new patient has no list | `act-1/beat02_candidates.json` |
+| 19 | No outlines, so we made balls | `scan.json`, `crop.webp` |
+| 20-21 | The scout, does it paint in the right place? | `activations.json`, `unet_*.webp`, `unet_run_summary.json` |
+| 22-23 | Sweep the whole scan, the judge clears the room | `joined_test.json` (`protagonist_scan`), `joined_val.json` |
+| 24-25 | The exam, did it hold up? | `joined_test.json`, `joined_val.json`, `nodules_test.json` |
+| 26-27 | What we do not claim, found | `joined_test.json`, `scan.json` |
+
+**Cache benchmark, repeated**: the older slide quoted `0.29 ms` and `~1,001x`, measured on a float32 cache format that training no longer uses. On the int16 format in use the numbers are `340.6 ms` uncached, `1.94 ms` saved, `176x`, with files `2.3x` smaller (`143` vs `329` KiB per box).
 
 ---
 
 ## Open Decisions *(Not Yet Decided)*
-- **Act III ground truth**: LIDC-IDRI radiologist contours vs lung-only / spherical proxy masks vs another target.
 - **Presentation time slot**: Total live presentation duration and per-act pacing budget.
 - **LinkedIn cut length**: Target duration and aspect/caption format for the short social video cut.

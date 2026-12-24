@@ -98,3 +98,17 @@ Generated deterministically from locked `eval_test.json`, `presentation/assets/a
 - Never edit exported evidence images manually (no hand-drawn annotations, recoloring, or cropping outside the generating script/notebook).
 - Keep `series_uid` strictly in `manifest.json` — never render `series_uid` on screen or embed it into `beat02_candidates.json` or the offline single-file HTML bundle.
 - Do not commit raw `.mhd`/`.raw`/`.zraw` CT volumes, `subset*.zip` archives, or temporary staging caches — only presentation-sized exported assets and `manifest.json`.
+
+## Story Deck Export (`presentation/assets/story/`)
+
+Real data only, about 3 MB. Every JSON file records its creation time and git commit. No file contains a `series_uid`: scans are numbered by their position in the sorted split.
+
+| File | Made by | Description |
+| --- | --- | --- |
+| `scan.json` | `export_story_volume.py` | Every number shown about the protagonist scan: size, HU histogram, voxel spacing, origin, nodule position. |
+| `volume_hu.webp`, `volume_lung.webp` | `export_story_volume.py` | The scan at `1.45 mm`, `205 × 248 × 248`, HU `[-1000, 600]`, and a display-only lung mask (LUNA16 `seg-lungs`, pulled in by about 3 mm, minus one loop of bowel that LUNA16 labels as lung in this scan). |
+| `slices.webp`, `crop.webp` | `export_story_volume.py` | Every second axial slice at `400 × 400`, and the 32 slices of the classifier's box, HU `[-1000, 400]`. |
+| `nodules_val.*`, `nodules_test.*` | `export_story_nodules.py` | One `48 × 48` CT tile per annotated nodule. Validation also stores which Act II runs found it; the export fails unless the flags add up to the recorded counts. |
+| `activations.json`, `classifier_maps.webp`, `unet_*.webp` | `export_story_activations.py` | Real feature maps of the locked classifier and the chosen U-Net on the protagonist nodule. |
+| `joined_val.json`, `joined_test.json` | `evaluate_joined_system.py` | Recorded results of the joined system. |
+| `unet_run_summary.json` | `train_segmentation.py` | Settings and per-epoch scores of the chosen U-Net. |

@@ -1,6 +1,14 @@
 # Pulmonary Nodule CAD (LUNA16)
 
-3D Chest CT data engineering, candidate inspection, and deep learning pipeline for automated pulmonary nodule detection on the [LUNA16](https://luna16.grand-challenge.org/) benchmark.
+A system that takes a raw chest CT scan and returns a short list of likely lung nodules. A 2D U-Net sweeps the whole scan and marks suspicious spots, then a small 3D network looks closely at each spot and decides. Built and tested on the public [LUNA16](https://luna16.grand-challenge.org/) dataset.
+
+[![Opening scene of the story deck: a real chest CT with one 6.4 mm nodule marked](docs/images/story-title.webp)](story/README.md)
+
+**See the whole project as a story**: `npm install && npm run build:story && open story/dist/index.html`. It follows one real nodule through one real scan, from the raw file to the final test ([how it works](story/README.md)).
+
+<!-- results -->
+
+Research prototype, not a diagnostic tool.
 
 ## Current Capabilities
 
@@ -84,13 +92,18 @@ pulmonary-nodule-cad/
 │   ├── collect_run_summaries.py
 │   ├── estimate_cache_budget.py
 │   ├── evaluate_classifier.py
-│   └── export_story_assets.py
+│   ├── evaluate_joined_system.py
+│   ├── export_story_*.py
+│   ├── train_segmentation.py
+│   └── build_single_file.mjs
+├── story/                      # the presentation (see story/README.md)
+├── presentation/               # story rules, recorded results, shared engine
 ├── notebooks/
 │   ├── 01_data_exploration.ipynb
 │   ├── 02_train_classifier.ipynb
-│   └── 04_train_subsets_0_5.ipynb
 │   ├── 03_segmentation_masks.ipynb
 │   ├── 04_train_segmentation.ipynb
+│   ├── 04_train_subsets_0_5.ipynb
 │   ├── 05_segmentation_candidates.ipynb
 │   └── 06_segmentation_classifier.ipynb
 ├── tests/

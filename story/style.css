@@ -108,8 +108,8 @@ body {
 body.portrait #txt {
   inset: auto 0 0 0;
   width: auto;
-  max-height: 41vh;
-  padding: 0 6vw 9vh;
+  max-height: 45vh;
+  padding: 0 6vw 12.5vh;
 }
 
 body.portrait #h {
@@ -126,13 +126,16 @@ body.portrait #m {
 }
 
 body.portrait #track {
-  bottom: 3.6vh;
+  bottom: 7vh;
   left: 6vw;
   gap: 3vw;
 }
 
 body.portrait #f {
-  bottom: 0.8vh;
+  right: 6vw;
+  bottom: 1vh;
+  left: 6vw;
+  text-align: left;
 }
 
 body.static-fallback #diagram {

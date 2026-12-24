@@ -192,8 +192,8 @@ function tradeoffBeat({ json }) {
         const [x, y] = [toX(chosen.fp_per_scan), toY(chosen.nodules.recall)];
         d.bracket(x, y, 20);
         d.line([[x, y + 28], [x, toY(0)]], { color: CYAN, width: 1.5, dash: [5, 5] });
-        d.text('we stop here', x - 16, y + 72, { size: 26, weight: 500, align: 'right' });
-        d.text(`${chosen.nodules.found} of ${chosen.nodules.total}`, x - 16, y + 104, { size: 23, color: GREY, align: 'right' });
+        d.text('we stop here', x - 16, y + 176, { size: 26, weight: 500, align: 'right' });
+        d.text(`${chosen.nodules.found} of ${chosen.nodules.total}`, x - 16, y + 208, { size: 23, color: GREY, align: 'right' });
       });
     },
   };
