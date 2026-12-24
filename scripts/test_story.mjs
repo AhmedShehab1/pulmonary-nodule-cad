@@ -14,6 +14,10 @@ import { importPlaywright } from './playwright_loader.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HTML = path.join(ROOT, 'story', 'dist', 'index.html');
 const HREF = pathToFileURL(HTML).href;
+const SITE = path.join(ROOT, 'story', 'dist', 'site');
+const SITE_HREF = pathToFileURL(path.join(SITE, 'index.html')).href;
+const LINKEDIN_PAGE_BYTES = 3_145_728; // the maximum its Post Inspector names when it refuses a page
+const WHATSAPP_BYTES = 300_000; // the whole head has to come before this, and larger pictures may be left out
 const SIZES = [[1512, 982], [1440, 900], [1512, 860], [1920, 1080], [1280, 720], [390, 844]];
 const LIST = JSON.parse(fs.readFileSync(path.join(ROOT, 'story', 'assets.json'), 'utf8'));
 const readJson = (key) => JSON.parse(fs.readFileSync(path.join(ROOT, LIST.json[key]), 'utf8'));
@@ -25,7 +29,7 @@ before(async () => {
 });
 after(() => browser.close());
 
-async function openDeck([width, height], errors, query = '?still=1') {
+async function openDeck([width, height], errors, query = '?still=1', href = HREF) {
   const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
@@ -34,7 +38,7 @@ async function openDeck([width, height], errors, query = '?still=1') {
     errors.push(`network request: ${route.request().url()}`);
     return route.abort();
   });
-  await page.goto(HREF + query);
+  await page.goto(href + query);
   await page.waitForFunction(() => document.body.dataset.ready === 'true', null, { timeout: 60000 });
   return page;
 }
@@ -192,6 +196,52 @@ test('going forth and back at once keeps the words on screen', async () => {
     return { shown: block.classList.contains('on'), title: block.querySelector('.film-title').textContent, first: window.__film.beats[0].title };
   });
   assert.deepEqual(words, { shown: true, title: words.first, first: words.first });
+  await page.context().close();
+});
+
+/** Runs in the page: what a visitor gets, whichever way the film was delivered. */
+async function inspectDelivery() {
+  await document.fonts.ready;
+  const icon = Object.assign(new Image(), { src: document.querySelector('link[rel="icon"]').href });
+  await icon.decode();
+  return {
+    words: window.__film.beats.map((beat) => `${beat.title} ${beat.caption}`),
+    fonts: [...document.fonts].filter((font) => font.status === 'loaded').map((font) => font.family).sort(),
+    icon: { inside: icon.src.startsWith('data:'), width: icon.naturalWidth },
+  };
+}
+
+test('the website shows the same film as the single file', async () => {
+  const errors = [];
+  const pages = await Promise.all([HREF, SITE_HREF].map((href) => openDeck(SIZES[0], errors, '?still=1', href)));
+  const [single, site] = await Promise.all(pages.map((page) => page.evaluate(inspectDelivery)));
+  assert.deepEqual(site.words, single.words);
+  assert.deepEqual(site.fonts, ['Archivo', 'Newsreader']);
+  assert.deepEqual(single.icon, { inside: true, width: 144 });
+  assert.deepEqual(site.icon, { inside: false, width: 144 }, 'Safari shows no icon that is stored inside a page');
+  assert.deepEqual(errors, []);
+  await Promise.all(pages.map((page) => page.context().close()));
+});
+
+test('apps that preview a link can read the website and find its picture', async () => {
+  const html = fs.readFileSync(path.join(SITE, 'index.html'));
+  assert.ok(html.length < LINKEDIN_PAGE_BYTES, `LinkedIn refuses a page of ${html.length} bytes`);
+  assert.ok(html.indexOf('</head>') < WHATSAPP_BYTES, `the head ends only after ${html.indexOf('</head>')} bytes`);
+  const page = await openDeck(SIZES[0], [], '?still=1', SITE_HREF);
+  const tags = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('meta[content]')].map((tag) => [tag.getAttribute('property') || tag.name, tag.content])));
+  assert.equal(tags['og:title'], await page.title());
+  assert.equal(tags['og:description'], tags.description);
+  const address = tags['og:url'];
+  assert.match(address, /^https:.*\/$/, 'other sites need the complete address');
+  assert.ok(tags['og:image'].startsWith(address), 'the picture lies beside the page');
+  const picture = fs.readFileSync(path.join(SITE, tags['og:image'].slice(address.length)));
+  assert.ok(picture.length < WHATSAPP_BYTES, `the picture has ${picture.length} bytes`);
+  const size = await page.evaluate(async (src) => {
+    const image = Object.assign(new Image(), { src });
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight].map(String);
+  }, `data:image/jpeg;base64,${picture.toString('base64')}`);
+  assert.deepEqual(size, [tags['og:image:width'], tags['og:image:height']]);
   await page.context().close();
 });
 
