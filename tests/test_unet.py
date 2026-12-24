@@ -6,7 +6,7 @@ import pytest
 import torch
 from torch import nn
 
-from pulmonary_cad.models import NoduleUNet2D, UNetConvBlock, UNetUpBlock
+from pulmonary_cad.models import NoduleUNet2D, NoduleUNetEnsemble, UNetConvBlock, UNetUpBlock
 
 
 def test_conv_block_keeps_height_and_width():
@@ -123,3 +123,28 @@ def test_unet_gradient_flow():
         assert torch.isfinite(param.grad).all(), f"Non-finite gradient for {name}"
         if name.endswith(".weight"):
             assert param.grad.abs().sum().item() > 0.0, f"Zero gradient for {name}"
+
+
+class _Constant(torch.nn.Module):
+    def __init__(self, value: float) -> None:
+        super().__init__()
+        self.value = value
+
+    def forward(self, batch: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        probs = torch.full((batch.shape[0], 1, *batch.shape[-2:]), self.value)
+        return torch.logit(probs), probs
+
+
+@pytest.mark.parametrize(("merge", "expected"), [("mean", 0.5), ("max", 0.8)])
+def test_ensemble_merges_probabilities(merge, expected):
+    logits, probs = NoduleUNetEnsemble([_Constant(0.2), _Constant(0.8)], merge)(torch.zeros(2, 7, 16, 16))
+    assert probs.shape == (2, 1, 16, 16)
+    torch.testing.assert_close(probs, torch.full_like(probs, expected))
+    torch.testing.assert_close(torch.sigmoid(logits), probs)
+
+
+def test_ensemble_rejects_bad_settings():
+    with pytest.raises(ValueError, match="empty"):
+        NoduleUNetEnsemble([])
+    with pytest.raises(ValueError, match="merge"):
+        NoduleUNetEnsemble([_Constant(0.5)], "median")

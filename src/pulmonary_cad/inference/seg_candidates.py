@@ -137,10 +137,18 @@ def groupCandidates(probs_a: np.ndarray, threshold: float = 0.5) -> list[BlobTup
     if count == 0:
         return []
 
-    index = np.arange(1, count + 1)
-    centers = ndimage.center_of_mass(probs_a, labels_a, index)
-    voxel_counts = np.bincount(labels_a.ravel(), minlength=count + 1)[1:]
-    max_probs = ndimage.maximum(probs_a, labels_a, index)
+    # Only the few voxels above the threshold matter, so work on those instead of the volume.
+    voxels_irc = np.nonzero(labels_a)
+    blob_ids = labels_a[voxels_irc] - 1
+    weights = probs_a[voxels_irc].astype(np.float64)
+    voxel_counts = np.bincount(blob_ids, minlength=count)
+    weight_sums = np.bincount(blob_ids, weights=weights, minlength=count)
+    centers = np.stack(
+        [np.bincount(blob_ids, weights=weights * axis, minlength=count) / weight_sums for axis in voxels_irc],
+        axis=1,
+    )
+    max_probs = np.zeros(count)
+    np.maximum.at(max_probs, blob_ids, weights)
 
     blobs = [
         BlobTuple(tuple(float(v) for v in center), int(size), float(max_prob))
