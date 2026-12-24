@@ -100,14 +100,14 @@ function wallScene({ json }) {
   const balanced = evalBalanced.at_chosen_threshold.nodules;
   const best = evalVal.at_chosen_threshold.nodules;
   const limit = evalVal.threshold_rule.max_fp_per_scan;
-  const view = { dist: 7.7, ty: 2.45, fov: 36, px: 0.37, yaw: -0.30 };
+  const view = { dist: 8.6, ty: 2.45, fov: 36, px: 0.36, yaw: -0.30 };
   return {
     id: 'wall', set: 'wall', name: 'The accuracy trap', enter: { kind: 'light', length: 2.0 },
     beats: [
       {
         title: `${accuracy}%`, caption: 'The accuracy of our first network. It sounds finished.',
         at: 'left', size: 'huge', move: 0.01, sound: 'hall', proof: ['trap'],
-        pose: (t) => ({ ...view, result: 0, power: 0.55, idle: 0.10, dist: 8.1 - drift(t, 0.03), yaw: -0.36 + drift(t, 0.006) }),
+        pose: (t) => ({ ...view, result: 0, power: 0.55, idle: 0.10, dist: 8.9 - drift(t, 0.03), yaw: -0.36 + drift(t, 0.006) }),
         notes: `Pause here and let them be impressed. This is the network we trained first, on the data exactly as it comes. On the right are all ${trap.nodules.total} nodules of our validation scans, one film each.`,
       },
       {
@@ -126,7 +126,7 @@ function wallScene({ json }) {
       {
         title: `Never the same box twice: ${best.found}.`, caption: `Flip it, turn it, stretch it, shift it. ${best.found} of ${best.total}, and it can no longer memorise.`,
         at: 'left', move: 4.5, sound: 'shuffle', proof: ['augment'],
-        pose: (t) => ({ ...view, result: 2, flip: 1, yaw: -0.14 + drift(t, 0.008), dist: 7.5 }),
+        pose: (t) => ({ ...view, result: 2, flip: 1, yaw: -0.16 + drift(t, 0.008), dist: 8.5 }),
         timing: { result: [0.4, 4.2], flip: [0, 0.01] },
         leave: { pose: { power: 3.2, dist: 5.4, px: 0.1 } },
         notes: `The films turn because that is what we did to the training boxes: every time a box is used, it is flipped, rotated, stretched and shifted at random. We also tried adding noise. In two repeated runs it made things slightly worse, so we left it out.`,
