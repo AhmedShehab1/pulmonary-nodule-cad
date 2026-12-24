@@ -177,13 +177,13 @@ function examScene({ json }) {
       {
         title: 'The exam, from raw scan to answer.', caption: `The same ${test.scans} locked scans, but this time no list. Every film is one real nodule.`,
         at: 'bottom', move: 0.01, sound: 'hall', proof: ['exam'],
-        pose: (t) => ({ ...view, result: 0, power: 1.2, idle: 0.045, yaw: 0.16 - drift(t, 0.006), dist: 8.1 - drift(t, 0.03) }),
+        pose: (t) => ({ ...view, fit: 1, result: 0, power: 1.2, idle: 0.045, yaw: 0.16 - drift(t, 0.006), dist: 8.1 - drift(t, 0.03) }),
         notes: 'We wrote the rules for this test before running it: which networks, how to combine the scores, where the line is, and what counts as found. All of it was chosen on validation scans. The program refuses to run the test a second time.',
       },
       {
         title: `${at.nodules.found} of ${at.nodules.total}`, caption: `With ${at.fp_per_scan.toFixed(1)} false alarms per scan, starting from nothing but the scan.`,
         at: 'bottom', size: 'big', move: 4.5, sound: 'lights', proof: ['exam', 'curve'],
-        pose: (t) => ({ ...view, result: 1, yaw: 0.05 - drift(t, 0.006), dist: 7.4 }),
+        pose: (t) => ({ ...view, fit: 1, result: 1, yaw: 0.05 - drift(t, 0.006), dist: 7.4 }),
         timing: { result: [0.4, 4] },
         notes: `The scout had reached ${test.unet_only.nodules.found} of the ${test.unet_only.nodules.total}. The judge dropped ${test.unet_only.nodules.found - at.nodules.found} of those while removing ${Math.round((1 - at.false_alarms / test.unet_only.false_alarms) * 100)}% of the wrong spots. The line was set where validation gave ${val.headline.fp_per_scan.toFixed(1)} false alarms per scan. Here it gave ${at.fp_per_scan.toFixed(1)}, and we report it as it came. The share found is ${gap.toFixed(0)} points ${direction} validation. The first test was also above it, on the same ${test.scans} scans, so these scans may simply be a little easier. If someone compares this with the ${evalTest.at_chosen_threshold.nodules.found} from before: that was the judge alone, with a ready-made list and a stricter rule for what counts as a match, so it is not the same measurement.`,
       },

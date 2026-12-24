@@ -26,14 +26,14 @@ function raceScene({ json }) {
         // Starts on one box that shows the picture we were just looking at, then pulls back.
         arrive: { all: 1, dist: 0.62, tx: 2.6 + (5 - 9.5) * 0.2, ty: 0.22 + 0.0925 + 4 * 0.2, px: 0.30, py: 0, deck: 0 },
         timing: { all: [1.7, 1.3], deck: [1.6, 1.4], clock: [0, 0], power: [0, 0], dist: [0.25, 2.8], tx: [0.25, 2.8], ty: [0.25, 2.8] },
-        pose: (t) => ({ clock: clock(t), dist: 9.2 - drift(t, 0.012), fov: 36, ty: 1.95, py: -0.02, power: 1.9, yaw: drift(t, 0.0015) }),
+        pose: (t) => ({ fit: 1, clock: clock(t), dist: 9.2 - drift(t, 0.012), fov: 36, ty: 1.95, py: -0.02, power: 1.9, yaw: drift(t, 0.0015) }),
         tags: counters,
         notes: `This replays our own benchmark in real time: ${slow.toFixed(0)} milliseconds per box on the left, ${fast.toFixed(1)} on the right. Training asks for boxes in random order, so nearly every box needs a different scan opened. The left side needs ${((total * slow) / 1000).toFixed(0)} seconds to finish. Do not wait for it.`,
       },
       {
         title: `${count(cache.speedups.uncached_shuffled_vs_warm)} times faster.`, caption: 'Training needs hundreds of thousands of boxes per run. This is what made it possible on one rented computer.',
         at: 'top', move: 3, sound: 'warm', proof: ['cache'],
-        pose: (t) => ({ clock: clock(t + 8), dist: 6.8, fov: 36, tx: 1.9, ty: 1.5, py: -0.14, yaw: -0.28 + drift(t, 0.004), power: 1.9 }),
+        pose: (t) => ({ fit: 1, clock: clock(t + 8), dist: 6.8, fov: 36, tx: 1.9, ty: 1.5, py: -0.14, yaw: -0.28 + drift(t, 0.004), power: 1.9 }),
         notes: `Each saved box takes ${cache.cache_disk.kib_per_candidate.toFixed(0)} KB, stored as compressed 16-bit numbers. An earlier slide claimed a bigger speed-up. It was measured on an older file format that we no longer use, so we measured again and corrected it.`,
       },
     ],

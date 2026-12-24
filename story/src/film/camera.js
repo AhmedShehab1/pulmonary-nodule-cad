@@ -35,8 +35,9 @@ export function createCamera() {
   function update(p, aspect) {
     aim(p);
     const portrait = aspect < 1;
+    // An upright phone cuts the sides a little, unless `fit` asks for the whole width, as for a wall that is counted.
     const open = Math.max(1, DESIGN_ASPECT / aspect);
-    const tall = Math.tan((p.fov * Math.PI) / 360) * (portrait ? open * 0.72 : open);
+    const tall = Math.tan((p.fov * Math.PI) / 360) * (portrait ? open * (0.72 + 0.28 * (p.fit || 0)) : open);
     lens[0] = tall * aspect;
     lens[1] = tall;
     shift[0] = portrait ? p.px * 0.15 : p.px;

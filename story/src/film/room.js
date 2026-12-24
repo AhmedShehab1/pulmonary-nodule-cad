@@ -38,5 +38,5 @@ export function createRoom(gpu) {
 }
 
 export const CAMERA_DEFAULTS = Object.freeze({
-  yaw: 0, pitch: 0, roll: 0, dist: 5, tx: 0, ty: 0, tz: 0, fov: 34, px: 0, py: 0, focus: 0, aperture: 0,
+  yaw: 0, pitch: 0, roll: 0, dist: 5, tx: 0, ty: 0, tz: 0, fov: 34, px: 0, py: 0, focus: 0, aperture: 0, fit: 0,
 });
