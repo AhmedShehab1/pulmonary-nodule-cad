@@ -6,7 +6,7 @@ const count = (n) => Math.round(n).toLocaleString('en-US');
 const LUNGS = { vessels: 1, haze: 1, glow: 0.16, ambient: 0.55, key: 1.25, fly: 1 };
 const TOP = 1.5; // the light sheet passes the whole scan, from just above the first slice
 const BOTTOM = -1.5; // to just below the last one
-const sheetAt = (y) => Math.max(y, -1.48); // the sheet itself stays inside the scan and fades there
+const sheetAt = (y) => Math.min(1.48, Math.max(y, -1.48)); // the sheet stays inside the scan and fades there
 
 /** What three equal trainings of the scout showed, and what we made of them. */
 function scoutStory({ scoutDecember, scoutSeed0, scoutSeed1 }) {

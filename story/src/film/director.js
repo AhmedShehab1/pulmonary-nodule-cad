@@ -140,7 +140,7 @@ export function createDirector({ canvas, beats, makeSet, isReduced }) {
     /** Draws a beat once, unseen, so its shaders and textures are ready when it is needed. */
     prepare(index) {
       const { color, values } = draw(0, index, REST, valuesAt(index, REST, null));
-      post.present({ color, grade: { ...values.grade, black: 1 }, time: 0 });
+      post.present({ color, other: color, grade: { ...values.grade, black: 1 }, time: 0 }); // `other` readies the scene change too
     },
     /** Draws one exact moment, for stills and tests. */
     still(index, t) {

@@ -181,6 +181,20 @@ test('the film plays, opens a proof page and returns', async () => {
   await page.context().close();
 });
 
+test('going forth and back at once keeps the words on screen', async () => {
+  const page = await openDeck(SIZES[4], [], '');
+  await page.waitForSelector('.film-text.on');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForTimeout(900);
+  const words = await page.evaluate(() => {
+    const block = document.querySelector('.film-text');
+    return { shown: block.classList.contains('on'), title: block.querySelector('.film-title').textContent, first: window.__film.beats[0].title };
+  });
+  assert.deepEqual(words, { shown: true, title: words.first, first: words.first });
+  await page.context().close();
+});
+
 test('the built file ships no scan identifier and works without WebGL', async () => {
   assert.doesNotMatch(fs.readFileSync(HTML, 'utf8'), /1\.3\.6\.1\.4\.1\.\d+/);
   const playwright = await importPlaywright();

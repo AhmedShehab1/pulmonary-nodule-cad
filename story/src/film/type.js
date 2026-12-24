@@ -56,6 +56,7 @@ export function createType(root) {
     }
     const same = beat.title === shown.title && beat.caption === shown.caption;
     if (same) {
+      block.classList.add('on'); // it may have been leaving already
       return;
     }
     if (instant) {
