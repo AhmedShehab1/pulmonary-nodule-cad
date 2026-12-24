@@ -111,6 +111,21 @@ Every public deck cut must include a credits/disclaimer line or slide citing:
 
 ---
 
+## Act III Pre-Registration (joined system; written before `subset9` is touched)
+
+1. **System**: `NoduleUNet2D` proposes candidates on whole scans; the Act II classifiers score them. No candidate list is read. The Act II classifiers are used exactly as trained; none is retrained or re-selected.
+2. **Ground truth for segmentation**: LUNA16 gives a centre and a diameter, not outlines. The mask is a **ball of the annotated diameter** (`src/pulmonary_cad/data/masks.py`). Dice therefore measures overlap with a ball, never with a radiologist's contour, and must be described that way.
+3. **U-Net training**: subsets 0-5, same patient split as Act II (`480` train / `54` validation scans), notebook 04 settings (`100` epochs, batch `16`, Adam `1e-3`, Dice loss, `best.pt` by validation Dice), seeds `0` and `1`. The run with the higher `selected_variant` validation CPM goes to the test; ties go to seed `0`.
+4. **Candidate threshold**: U-Net probability `>= 0.5`, fixed.
+5. **Scoring variants**: best classifier, best classifier + flips, top 3 classifiers, top 3 + flips, with the ranking of Act II section 7. The variant with the highest validation CPM is selected; ties go to the simpler one.
+6. **Operating threshold**: the lowest score threshold on validation with at most `floor(4 x n_val_scans)` false alarms, applied unchanged to the test.
+7. **Hit rule**: LUNA16 rule, a candidate within the nodule's radius. This is looser than Act II's `diameter / 4` box match between two lists, so the Act II and Act III counts are not the same measurement and any side-by-side must say so.
+8. **Final test**: one run, all checkpoints frozen by SHA-256, `scripts/evaluate_joined_system.py --split test --final-test --settings-from joined_val.json`. The script refuses a second run. `subset9` was already used once for the Act II classifier; the joined system is a different system, and nothing in it was chosen using that result.
+9. **Failure case**: the largest missed test nodule (ties: scan ordinal, then centre).
+10. **Reported whatever the outcome**, next to the validation numbers. CPM is computed with our own code and without LUNA16's excluded-findings list, so it is not a leaderboard score.
+
+---
+
 ## Beat Tables
 
 ### Act I — The Data Refinery (`act-1-data-refinery/`)

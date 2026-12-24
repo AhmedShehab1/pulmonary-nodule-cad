@@ -6,6 +6,7 @@ import csv
 from types import SimpleNamespace
 
 import numpy as np
+from scipy import ndimage
 import pytest
 import torch
 from torch import nn
@@ -144,3 +145,24 @@ def test_write_candidates_csv(tmp_path):
         rows = list(csv.reader(csv_file))
     assert tuple(rows[0]) == CANDIDATE_CSV_HEADER
     assert rows[1] == ["uid", "1.000", "2.000", "-3.500", "0.8750", "12"]
+
+
+def test_group_candidates_matches_scipy_on_random_volumes():
+    probs_a = np.random.default_rng(0).random((12, 32, 32)).astype(np.float32) ** 4
+    blobs = groupCandidates(probs_a, 0.5)
+    labels_a, count = ndimage.label(probs_a >= 0.5)
+    index = np.arange(1, count + 1)
+    expected = sorted(
+        zip(
+            ndimage.center_of_mass(probs_a.astype(np.float64), labels_a, index),
+            np.bincount(labels_a.ravel())[1:],
+            ndimage.maximum(probs_a, labels_a, index),
+        ),
+        key=lambda blob: blob[1],
+        reverse=True,
+    )
+    assert len(blobs) == count
+    for blob, (center, size, max_prob) in zip(blobs, expected):
+        np.testing.assert_allclose(blob.center_irc, center, rtol=1e-9)
+        assert blob.voxel_count == size
+        assert blob.max_prob == float(max_prob)
