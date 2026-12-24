@@ -79,6 +79,16 @@ body.idle {
   opacity: 1;
 }
 
+.film-text.at-left.shade::before {
+  position: absolute;
+  inset: -16vh -9vw -16vh -6vw;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.82) 45%, transparent);
+}
+
+.film-text.at-left.shade.on::before {
+  opacity: 1;
+}
+
 .film-text.instant::before {
   transition: none;
 }
@@ -587,7 +597,9 @@ body.idle .bar {
   }
 
   /* All other scenes darken towards their words. */
-  .film-text::before {
+  .film-text::before,
+  .film-text.at-left.shade::before {
+    position: fixed;
     inset: 54vh 0 0;
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.78) 42%);
   }

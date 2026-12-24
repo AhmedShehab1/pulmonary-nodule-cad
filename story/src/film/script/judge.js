@@ -82,7 +82,7 @@ function networkScene({ json }) {
       },
       {
         title: net.score_recorded.toFixed(3), caption: `Its verdict on our nodule. Anything above ${threshold.toFixed(3)} counts as a nodule.`,
-        at: 'left', size: 'huge', move: 4.5, sound: 'verdict', proof: ['judge'],
+        at: 'left', shade: true, size: 'huge', move: 4.5, sound: 'verdict', proof: ['judge'],
         pose: (t) => ({ wave: 5.2, verdict: 1, dist: 4.4, tz: -15 + drift(t, 0.01), fov: 42, px: 0.3, links: 0.3 }),
         timing: { wave: [0, 2.6], verdict: [2, 1.8] },
         leave: { pose: { dist: 1.6, px: 0 } },
@@ -169,7 +169,7 @@ function seaScene({ json }) {
       {
         title: 'Where do you draw the line?', caption: 'What stands above the water is reported. Raise it and you lose nodules. Lower it and false alarms come back.',
         at: 'top', tone: 'dark', move: 4, grade: day, sound: 'tide', proof: ['line'],
-        pose: (t) => ({ level: level(t), caps: 1, dist: 6.6, yaw: 0.52 + drift(t, 0.012), pitch: 0.17, ty: 1.25, fov: 36, py: -0.10, sunTurn: 32, sunHeight: 8 }),
+        pose: (t) => ({ level: level(t), caps: 1, dist: 6.6, yaw: 0.52 + drift(t, 0.012), pitch: 0.17, ty: 1.25, fov: 36, py: -0.22, sunTurn: 32, sunHeight: 8 }),
         timing: { level: [0, 0.6] },
         tags: (t) => [{ x: 0.05, y: 0.92, text: tally(level(t)), kind: 'tally light', alpha: ramp(t, 1, 0.8) }],
         notes: 'Amber caps are the true nodules. Let the water move once. There is no perfect level: every choice trades missed nodules against false alarms. Press D for the full curve on the validation scans.',

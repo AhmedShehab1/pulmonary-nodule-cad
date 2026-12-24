@@ -29,7 +29,7 @@ export function createType(root) {
   const tags = [];
 
   function write(beat) {
-    block.className = `film-text at-${beat.at || 'bottom'} ${beat.tone === 'dark' ? 'dark' : ''} ${beat.size || ''}`;
+    block.className = `film-text at-${beat.at || 'bottom'} ${beat.tone === 'dark' ? 'dark' : ''} ${beat.shade ? 'shade' : ''} ${beat.size || ''}`;
     title.innerHTML = words(beat.title || '');
     caption.innerHTML = beat.caption || '';
     shown = { title: beat.title, caption: beat.caption };

@@ -207,7 +207,7 @@ function endScenes({ json }, { sheetPoint }) {
           title: 'This is not a diagnosis.', caption: 'One dataset. About a hundred test nodules. It marks spots. It does not measure them, and it cannot say what they are.',
           at: 'left', move: 6, sound: 'hall', proof: ['limits'],
           arrive: { dist: 5.6 },
-          pose: (t) => ({ ...LUNGS, bones: 1, ambient: 0.5, key: 1.1, glow: 0.14, lamps: 0.5, dist: 5.2, yaw: -0.55 + drift(t, 0.03), pitch: 0.06, px: 0.26 }),
+          pose: (t) => ({ ...LUNGS, bones: 1, ambient: 0.5, key: 1.1, glow: 0.14, lamps: 0.5, dist: 5.7, yaw: -0.55 + drift(t, 0.03), pitch: 0.06, px: 0.36 }),
           notes: 'It is better to say this before someone asks. The data has no diagnosis, so the system cannot tell a harmless nodule from a dangerous one. It is a student research prototype.',
         },
       ],

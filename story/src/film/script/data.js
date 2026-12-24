@@ -117,7 +117,7 @@ function boxScene({ json }, { hero }) {
       },
       {
         title: 'This is all the judge sees.', caption: '32 small pictures, in order. A nodule comes and goes. A vessel keeps going.',
-        at: 'left', move: 3, sound: 'leaf', proof: ['box'],
+        at: 'left', shade: true, move: 3, sound: 'leaf', proof: ['box'],
         pose: (t) => ({ ...near, vessels: 0, haze: 0, glow: 0.12, lift: 1, leaves: 1, leaf: leafAt(t), dist: 1.62, yaw: 0.8, pitch: 0.18, px: 0.30, rest: 0.3, spin: 1.2 }),
         leave: { pose: { dist: 0.95, leaf: 17 } },
         timing: { cube: [0, 1.2], cubeFill: [0, 1.4], hole: [1.5, 0.1], leaves: [0.7, 1.8], leaf: [0, 0.01], vessels: [0, 1.4], haze: [0, 1.4], nodule: [0, 1], lamp: [0, 1] },
