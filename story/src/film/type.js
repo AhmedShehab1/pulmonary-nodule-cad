@@ -7,6 +7,12 @@ function words(text) {
     .join(' ');
 }
 
+/** Keeps a pinned label on narrow screens. Rings stay exactly on their point. */
+function clampToScreen({ x, world, kind = '' }, width) {
+  const label = world && !kind.includes('ring');
+  return label ? Math.min(x, 1 - (width + 12) / window.innerWidth) : x;
+}
+
 /**
  * The few words on screen. Titles rise out of a mask word by word; tags are pinned to points
  * in the 3D scene.
@@ -59,13 +65,14 @@ export function createType(root) {
   function pin(list) {
     list.forEach((item, i) => {
       const tag = tagAt(i);
+      tag.className = `tag ${item.kind || ''}`;
       if (tag.dataset.text !== item.text) {
         tag.innerHTML = item.text;
         tag.dataset.text = item.text;
+        tag.dataset.width = tag.scrollWidth;
       }
-      tag.className = `tag ${item.kind || ''}`;
       tag.style.opacity = item.behind ? 0 : item.alpha;
-      tag.style.transform = `translate(${(item.x * 100).toFixed(3)}vw, ${(item.y * 100).toFixed(3)}vh)`;
+      tag.style.transform = `translate(${(clampToScreen(item, Number(tag.dataset.width)) * 100).toFixed(3)}vw, ${(item.y * 100).toFixed(3)}vh)`;
     });
     tags.slice(list.length).forEach((tag) => { tag.style.opacity = 0; });
   }
