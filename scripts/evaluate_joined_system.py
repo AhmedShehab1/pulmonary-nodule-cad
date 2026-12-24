@@ -30,7 +30,7 @@ from pulmonary_cad.inference.joined_report import (
     buildJoinedReport,
 )
 from pulmonary_cad.inference.seg_candidates import SegCandidateTuple, findScanCandidates
-from pulmonary_cad.models import NoduleUNet2D
+from pulmonary_cad.models import NoduleUNet2D, NoduleUNetEnsemble
 from pulmonary_cad.utils.logging import configure_logging
 from pulmonary_cad.utils.provenance import get_git_info, sha256_file, utc_now_iso, write_json_atomic
 
@@ -44,7 +44,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter
     )
-    parser.add_argument("--seg-run", type=Path, required=True, help="U-Net run folder with best.pt")
+    parser.add_argument("--seg-run", type=Path, nargs="+", required=True, help="U-Net run folder(s) with best.pt")
+    parser.add_argument("--merge", choices=NoduleUNetEnsemble.REDUCERS, help="How several U-Nets vote; required for more than one")
+    parser.add_argument("--out-dir", type=Path, help="Default: the run folder, or a joined_<merge> folder next to the runs")
     parser.add_argument("--classifier-group", type=Path, required=True, help="Folder of Act II runs")
     parser.add_argument("--split", choices=("val", "test"), required=True)
     parser.add_argument("--final-test", action="store_true", help="Required for --split test")
@@ -62,6 +64,8 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
         parser.error("--split test and --final-test must be used together.")
     if is_test != (args.settings_from is not None):
         parser.error("--settings-from is required for, and only valid with, --split test.")
+    if (len(args.seg_run) > 1) != (args.merge is not None):
+        parser.error("--merge is required for, and only valid with, several --seg-run folders.")
 
 
 def rank_classifier_runs(group: Path) -> list[Path]:
@@ -91,6 +95,25 @@ def load_unet(checkpoint_path: Path, device: torch.device) -> NoduleUNet2D:
     model = NoduleUNet2D(base_channels=checkpoint["config"]["base_channels"]).to(device)
     model.load_state_dict(checkpoint["model_state_dict"])
     return model.eval()
+
+
+def load_scout(seg_runs: Sequence[Path], merge: str | None, device: torch.device) -> torch.nn.Module:
+    """One U-Net, or several read as one."""
+    members = [load_unet(run_dir / "best.pt", device) for run_dir in seg_runs]
+    return members[0] if merge is None else NoduleUNetEnsemble(members, merge).eval()
+
+
+def describe_scout(seg_runs: Sequence[Path], merge: str | None) -> dict[str, Any]:
+    """Names and checksums that pin down exactly which U-Net(s) made a report."""
+    members = [{"run_name": run_dir.name, "sha256": sha256_file(run_dir / "best.pt")} for run_dir in seg_runs]
+    return members[0] if merge is None else {"merge": merge, "members": members}
+
+
+def output_dir(args: argparse.Namespace) -> Path:
+    """Where the reports of this scout go."""
+    if args.out_dir is not None:
+        return args.out_dir
+    return args.seg_run[0] if args.merge is None else args.seg_run[0].parent / f"joined_{args.merge}"
 
 
 def _save_scan(path: Path, candidates: Sequence[SegCandidateTuple], views: np.ndarray) -> None:
@@ -152,15 +175,16 @@ def _protagonist_ordinal(manifest: Path, uids: Sequence[str]) -> int | None:
 
 
 def run(args: argparse.Namespace) -> Path:
-    """Run one split and write ``joined_<split>.json`` into the U-Net run folder."""
-    out_path = args.seg_run / f"joined_{args.split}.json"
+    """Run one split and write ``joined_<split>.json`` into the output folder."""
+    out_dir = output_dir(args)
+    out_path = out_dir / f"joined_{args.split}.json"
     if args.split == "test" and out_path.exists():
         raise FileExistsError(f"The final test runs once; {out_path} already exists")
 
     classifier_runs = rank_classifier_runs(args.classifier_group)[:TOP_K]
     classifier_paths = [run_dir / "checkpoints" / "best.pt" for run_dir in classifier_runs]
     checkpoints = {
-        "unet": {"run_name": args.seg_run.name, "sha256": sha256_file(args.seg_run / "best.pt")},
+        "unet": describe_scout(args.seg_run, args.merge),
         "classifiers": [
             {"run_name": run_dir.name, "sha256": sha256_file(path)}
             for run_dir, path in zip(classifier_runs, classifier_paths)
@@ -172,16 +196,16 @@ def run(args: argparse.Namespace) -> Path:
         log.warning("FINAL TEST of the joined system on held-out subset9: pre-registered to run ONCE.")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    unet = load_unet(args.seg_run / "best.pt", device)
+    scout = load_scout(args.seg_run, args.merge, device)
     classifiers = [loadClassifier(path, device) for path in classifier_paths]
 
     def predict(uid: str) -> tuple[list[SegCandidateTuple], np.ndarray]:
-        found = findScanCandidates(unet, uid, (args.seg_threshold,), args.batch_size)
+        found = findScanCandidates(scout, uid, (args.seg_threshold,), args.batch_size)
         candidates = found[args.seg_threshold]
         return candidates, scoreCandidatesAllViews(classifiers, getCt(uid), candidates)
 
     uids = split_series(args.split)
-    scans = scan_results(uids, args.seg_run / f"joined_{args.split}_scans", predict)
+    scans = scan_results(uids, out_dir / f"joined_{args.split}_scans", predict)
     report = {
         "schema_version": 1,
         "kind": "joined_system_evaluation",

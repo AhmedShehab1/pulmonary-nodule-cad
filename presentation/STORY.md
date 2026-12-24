@@ -124,6 +124,8 @@ Every public deck cut must include a credits/disclaimer line or slide citing:
 9. **Failure case**: the largest missed test nodule (ties: scan ordinal, then centre).
 10. **Reported whatever the outcome**, next to the validation numbers. CPM is computed with our own code and without LUNA16's excluded-findings list, so it is not a leaderboard score.
 
+**Amendment 1** (2026-12-24, written after seeing the validation result of seed `0` and before `subset9` was staged or evaluated by the joined system). Seed `0` reaches `70/77` validation nodules on whole scans, while an earlier run with the same settings (notebook 05) printed `77/77`. Single runs of this U-Net therefore vary too much to pick one and hope. Rule 3 is extended: besides seed `0` alone and seed `1` alone, the scout may be **both U-Nets together**, where a voxel's probability is the `mean` or the `max` of the two. The four options are compared on validation with rule 5, the highest `selected_variant` CPM goes to the test, and ties go to the simpler option (one network before two, seed `0` before `1`, `mean` before `max`). Everything else stays as written above.
+
 ---
 
 ## Beat Tables

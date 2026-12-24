@@ -36,6 +36,8 @@ def _args(cli, *extra: str):
         ("--split", "test", "--final-test"),
         ("--split", "val", "--final-test"),
         ("--split", "val", "--settings-from", "joined_val.json"),
+        ("--split", "val", "--merge", "max"),
+        ("--split", "val", "--seg-run", "a", "b"),
     ],
 )
 def test_unsafe_flag_combinations_are_rejected(cli, extra):
@@ -46,9 +48,22 @@ def test_unsafe_flag_combinations_are_rejected(cli, extra):
 def test_final_test_refuses_to_run_twice(cli, tmp_path):
     (tmp_path / "joined_test.json").write_text("{}")
     args = _args(cli, "--split", "test", "--final-test", "--settings-from", "joined_val.json")
-    args.seg_run = tmp_path
+    args.seg_run = [tmp_path]
     with pytest.raises(FileExistsError, match="runs once"):
         cli.run(args)
+
+
+def test_two_unets_get_their_own_folder_and_both_checksums(cli, tmp_path):
+    runs = [tmp_path / name for name in ("run_a", "run_b")]
+    for run_dir in runs:
+        run_dir.mkdir()
+        (run_dir / "best.pt").write_bytes(run_dir.name.encode())
+    args = _args(cli, "--split", "val", "--seg-run", *map(str, runs), "--merge", "max")
+    assert cli.output_dir(args) == tmp_path / "joined_max"
+    scout = cli.describe_scout(args.seg_run, args.merge)
+    assert scout["merge"] == "max"
+    assert [m["run_name"] for m in scout["members"]] == ["run_a", "run_b"]
+    assert len({m["sha256"] for m in scout["members"]}) == 2
 
 
 def _val_report(**changes) -> dict:

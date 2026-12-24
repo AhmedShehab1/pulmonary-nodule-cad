@@ -14,6 +14,8 @@ Output is one nodule map for the middle slice: ``(B, 1, H, W)``, same height and
 
 from __future__ import annotations
 
+from typing import Sequence
+
 import torch
 from torch import nn
 
@@ -160,3 +162,27 @@ class NoduleUNet2D(nn.Module):
 
         logits = self.final_conv(out)
         return logits, self.final_sigmoid(logits)
+
+
+class NoduleUNetEnsemble(nn.Module):
+    """Several trained U-Nets read as one: ``mean`` or ``max`` of their probabilities.
+
+    ``max`` marks a voxel when any of the networks does, which favours recall.
+    """
+
+    REDUCERS = ("mean", "max")
+
+    def __init__(self, members: Sequence[NoduleUNet2D], merge: str = "mean") -> None:
+        super().__init__()
+        if not members:
+            raise ValueError("members must not be empty")
+        if merge not in self.REDUCERS:
+            raise ValueError(f"merge must be one of {self.REDUCERS}, got {merge!r}")
+        self.members = nn.ModuleList(members)
+        self.merge = merge
+
+    def forward(self, input_batch: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return ``(logits, probabilities)`` of the merged networks, like one ``NoduleUNet2D``."""
+        stacked = torch.stack([member(input_batch)[1] for member in self.members])
+        probs = stacked.mean(dim=0) if self.merge == "mean" else stacked.amax(dim=0)
+        return torch.logit(probs, eps=1e-6), probs
