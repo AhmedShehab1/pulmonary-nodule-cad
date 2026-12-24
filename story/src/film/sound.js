@@ -125,9 +125,10 @@ export function createSound() {
   };
 
   const CUES = {
+    // Soft ticks while the lamp stutters, a warm chord once it stays on. No lamp hum: it sounds like a faulty cable.
     tube() {
-      [0.25, 0.8, 0.97, 1.32, 1.62].forEach((at) => air(at, { level: 0.09, attack: 0.002, release: 0.05 }, { from: 3200, q: 2 }));
-      tone(100, 1.65, { level: 0.02, attack: 0.1, hold: 3, release: 4 }, { type: 'sawtooth' });
+      [0.25, 0.8, 0.97, 1.32, 1.62].forEach((at) => air(at, { level: 0.035, attack: 0.003, release: 0.06 }, { from: 2200, q: 1 }));
+      chord([146.8, 220, 293.7], 1.6, 0.012, 5);
     },
     pass: () => air(0, { level: 0.07, attack: 1.2, release: 1.8 }, { from: 220, to: 620 }),
     lift() {
