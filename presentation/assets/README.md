@@ -114,4 +114,5 @@ Real data only, about 4 MB. Every JSON file records its creation time and git co
 | `film/archive.*` | `export_story_archive.py` | One `48 × 48` slice per scan and the part it plays: train, validation, test or unused. |
 | `film/classifier_volumes.png`, `film/unet_decks.webp` | `export_story_activations.py` | Every activation of the classifier, and eight channels per U-Net level, on the protagonist nodule. |
 | `joined_val.json`, `joined_test.json` | `evaluate_joined_system.py` | Recorded results of the joined system. |
+| `scouts/*_val.json` | `evaluate_joined_system.py` | The same validation report for each of the six U-Net options that competed: the December run, seeds 0 and 1, their `mean` and `max`, and all three. |
 | `unet_run_summary.json` | `train_segmentation.py` | Settings and per-epoch scores of the chosen U-Net. |

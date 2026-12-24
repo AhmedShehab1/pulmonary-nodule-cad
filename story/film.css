@@ -362,8 +362,9 @@ body.idle {
 
 .proof-foot {
   position: absolute;
-  right: 3vw;
-  bottom: 1.6vh;
+  left: 4.5vw;
+  bottom: 3.4vh;
+  max-width: 30vw;
   margin: 0;
   color: #8d959b;
   font-size: clamp(11px, min(0.9vw, 1.5vh), 17px);
@@ -550,8 +551,9 @@ body.idle .bar {
   }
 
   .proof-foot {
-    right: auto;
     left: 6vw;
+    bottom: 1.6vh;
+    max-width: 88vw;
   }
 
   .film-text.at-left,

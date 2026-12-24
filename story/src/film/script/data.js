@@ -24,13 +24,13 @@ function landScene({ json }, { space }) {
       {
         title: 'Some of it is not the patient.', caption: `The scanner fills the corners with ${count(scan.hu_min)}, and dense bone climbs past 1,000.`,
         at: 'top', tone: 'dark', move: 5, sound: 'pass', proof: ['range'], grade: daylight,
-        pose: (t) => ({ ...ground, dist: 2.1, yaw: 2.36 + drift(t, 0.014), pitch: 0.16, tx: 1.05, ty: base - 0.10, tz: -1.05, sunTurn: 95, py: -0.10 }),
+        pose: (t) => ({ ...ground, dist: 2.1, yaw: 2.36 + drift(t, 0.014), pitch: 0.16, tx: 1.05, ty: base - 0.04, tz: -1.05, sunTurn: 95, py: -0.30 }),
         notes: `The cliff is the edge of the scanner's round field of view. Outside it there is no measurement, so the file holds a filler value of ${count(scan.hu_min)}. If we fed that to a network, most of its number range would be spent on nothing.`,
       },
       {
         title: 'So we cut the extremes off.', caption: 'Below −1,000 and above 1,000, everything is levelled. The lungs keep every detail.',
         at: 'top', tone: 'dark', move: 5, sound: 'level', proof: ['range'], grade: daylight,
-        pose: (t) => ({ ...ground, clip: 1, dist: 2.35, yaw: 2.75 + drift(t, 0.014), pitch: 0.24, tx: 0.45, ty: base + 0.06, tz: -0.5, sunTurn: 95, py: -0.16 }),
+        pose: (t) => ({ ...ground, clip: 1, dist: 2.35, yaw: 2.75 + drift(t, 0.014), pitch: 0.24, tx: 0.45, ty: base + 0.06, tz: -0.5, sunTurn: 95, py: -0.24 }),
         timing: { clip: [1.6, 3] },
         notes: 'Watch the abyss fill up and the peaks turn into flat tables. In the code this is a single line in ct.py that clips to −1000 and 1000. Press D for the histogram of this scan.',
       },

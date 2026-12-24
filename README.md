@@ -1,18 +1,16 @@
 # Pulmonary Nodule CAD (LUNA16)
 
-A system that takes a raw chest CT scan and returns a short list of likely lung nodules. A 2D U-Net sweeps the whole scan and marks suspicious spots, then a small 3D network looks closely at each spot and decides. Built and tested on the public [LUNA16](https://luna16.grand-challenge.org/) dataset.
+A system that takes a raw chest CT scan and returns a short list of likely lung nodules. A 2D U-Net sweeps the whole scan and marks suspicious spots, then three small 3D networks look closely at each spot and decide together. Built and tested on the public [LUNA16](https://luna16.grand-challenge.org/) dataset.
 
-[![Opening scene of the story deck: a real chest CT with one 6.4 mm nodule marked](docs/images/story-title.webp)](story/README.md)
+[![Six scenes of the story deck: one CT slice with a 6.4 mm nodule marked, the chest rebuilt from the scan, the slice as a landscape, the network's activations, 513 scored suspects as columns in the sea, and the wall of 105 test nodules with 100 lit](docs/images/story-scenes.webp)](story/README.md)
 
 **See the whole project as a story**: `npm install && npm run build:story && open story/dist/index.html`. It follows one real nodule through one real scan, from the raw file to the final test ([how it works](story/README.md)).
-
-<!-- results -->
-
-Research prototype, not a diagnostic tool.
 
 <!-- results:headline -->
 **Result on 88 held-out scans, tested once**: starting from nothing but the raw scan, the system finds **100 of 105 annotated nodules** at 4.5 false alarms per scan. The classifier alone, working from the dataset's ready-made candidate list, finds 96 of 105 at 4.2. It uses a stricter matching rule, so the two are not the same measurement.
 <!-- /results:headline -->
+
+Research prototype, not a diagnostic tool.
 
 ## Current Capabilities
 

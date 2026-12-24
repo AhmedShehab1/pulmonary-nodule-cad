@@ -150,6 +150,7 @@ function curveBeat({ json }) {
   const name = joinedTest.selected_variant;
   const [val, test] = [joinedVal, joinedTest].map((report) => report.variants[name].froc);
   const rates = test.points.map((p) => p.fp_per_scan);
+  const better = test.points.filter((p, i) => p.sensitivity > val.points[i].sensitivity).length;
   const label = (v) => ({ 0.125: '⅛', 0.25: '¼', 0.5: '½' })[v] || String(v);
   const gap = Math.abs(joinedVal.headline.nodules.recall - joinedTest.headline.nodules.recall);
   return {
@@ -159,7 +160,7 @@ function curveBeat({ json }) {
     subtitle: `Here is the whole system at every strictness level. The solid line is the test, the dashed line is what we saw on validation. At our setting they differ by <b>${(gap * 100).toFixed(0)} percentage points</b>.`,
     metric: `Averaged over the seven levels, the score is ${test.cpm.toFixed(2)} on the test and ${val.cpm.toFixed(2)} on validation.`,
     footnote: 'Our own scoring code, without LUNA16\'s list of excluded findings. Not a leaderboard result.',
-    notes: `The average is called CPM and is the LUNA16 summary score. The way of scoring (${judgeInWords(json.joinedVal)}) and the threshold were picked on validation, so the dashed line is slightly flattering by construction. The solid line is the one to believe. Do not compare it directly with the ${json.evalTest.at_chosen_threshold.nodules.found} of ${json.evalTest.at_chosen_threshold.nodules.total} from the judge alone: that result starts from a ready-made list and uses a stricter matching rule.`,
+    notes: `The average is called CPM and is the LUNA16 summary score. The way of scoring (${judgeInWords(json.joinedVal)}) and the threshold were picked on validation, so the dashed line is slightly flattering by construction and the solid line is the one to believe. The test is higher at ${better} of the ${rates.length} levels. With about a hundred nodules that can be chance. Do not compare it directly with the ${json.evalTest.at_chosen_threshold.nodules.found} of ${json.evalTest.at_chosen_threshold.nodules.total} from the judge alone: that result starts from a ready-made list and uses a stricter matching rule.`,
     draw(d, t) {
       const { toX, toY } = drawAxes(d, {
         box: { x: 100, y: 80, w: 780, h: 640 },
@@ -175,7 +176,7 @@ function curveBeat({ json }) {
         const at = joinedTest.headline;
         const [x, y] = [toX(at.fp_per_scan), toY(at.nodules.recall)];
         d.bracket(x, y, 20);
-        d.text('our setting', x, y + 54, { size: 23, align: 'center' });
+        d.text('our setting', x, y + 104, { size: 23, align: 'center' });
         d.line([[560, 610], [610, 610]], { color: CYAN, width: 3.5 });
         d.text(`test, ${joinedTest.scans} scans`, 624, 617, { size: 22 });
         d.line([[560, 648], [610, 648]], { color: '#aeb6bb', width: 2.5, dash: [9, 7] });

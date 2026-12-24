@@ -4,8 +4,8 @@ import { ANSWER_SPOT, levelSpot } from '../sets/valley.js';
 
 const count = (n) => Math.round(n).toLocaleString('en-US');
 const LUNGS = { vessels: 1, haze: 1, glow: 0.16, ambient: 0.55, key: 1.25, fly: 1 };
-const TOP = 1.5;
-const BOTTOM = -1.45;
+const TOP = 1.5; // the light sheet passes the whole scan, from just above the first slice
+const BOTTOM = -1.5; // to just below the last one
 
 /** What three equal trainings of the scout showed, and what we made of them. */
 function scoutStory({ scoutDecember, scoutSeed0, scoutSeed1 }) {
@@ -32,7 +32,7 @@ export function planScene({ json }) {
       {
         title: 'First, a scout.', caption: 'It reads the whole scan and marks everything that looks suspicious.',
         at: 'left', move: 4.5, sound: 'sweep', proof: ['plan'],
-        pose: (t) => ({ ...LUNGS, spots: 1, sheetY: TOP + (BOTTOM - TOP) * ramp(t, 2.6, 4.6), sheetYOn: 1 - ramp(t, 7.0, 0.8), sweep: TOP + (BOTTOM - TOP) * ramp(t, 2.6, 4.6), dist: 5.3, yaw: -0.42 + drift(t, 0.03), pitch: 0.16, px: 0.25 }),
+        pose: (t) => ({ ...LUNGS, spots: 1, sheetY: TOP + (BOTTOM - TOP) * ramp(t, 2.6, 4.6), sheetYOn: 1 - ramp(t, 7.0, 0.8), sweep: TOP + (BOTTOM - TOP) * ramp(t, 2.6, 4.6), dist: 6.0, yaw: -0.42 + drift(t, 0.03), pitch: 0.08, px: 0.25 }),
         timing: { sheetY: [0, 0], sweep: [0, 0], sheetYOn: [0.01, 0.5], spots: [0, 0.1], nodule: [0, 1.5], lamp: [0, 1.5], aperture: [0, 1.5] },
         notes: 'This is the plan of the whole system, shown on our patient with real results. The scout is a U-Net. It must not miss anything, so it is allowed to mark too much.',
       },
@@ -133,11 +133,11 @@ function sweepScene({ json }) {
     beats: [
       {
         title: 'Now it reads the whole scan.', caption: `Slice by slice, with no list to help. On validation scans it reached ${val.nodules.found} of ${val.nodules.total} nodules.`,
-        at: 'left', move: 3, sound: 'sweep', proof: ['overlap'],
-        pose: (t) => ({ ...LUNGS, spots: 1, sheetY: height(t), sheetYOn: 1.1 * (1 - ramp(t, 1.8 + LENGTH, 0.8)), sweep: height(t), dist: 4.9, yaw: 0.40 + drift(t, 0.025), pitch: 0.20, px: 0.25 }),
+        at: 'left', move: 3, stillAt: 11.5, sound: 'sweep', proof: ['overlap'],
+        pose: (t) => ({ ...LUNGS, spots: 1, sheetY: height(t), sheetYOn: 1.1 * (1 - ramp(t, 1.8 + LENGTH, 0.8)), sweep: height(t), dist: 5.9, yaw: 0.40 + drift(t, 0.025), pitch: 0.08, px: 0.27 }),
         timing: { sheetY: [0, 0], sweep: [0, 0], sheetYOn: [0, 0.8] },
         tags: (t) => [{ x: 0.05, y: 0.9, text: `<b>${passed(t)}</b> spots marked`, kind: 'tally light over', alpha: ramp(t, 1.6, 0.6) }],
-        notes: `The light sheet shows the real slice it is reading. Every bracket is a real output for this patient, who belongs to the test set. It marks about ${val.fp_per_scan.toFixed(0)} wrong spots per scan. That sounds terrible, and it is on purpose: a nodule the scout misses is gone for good, a wrong spot can still be thrown out.`,
+        notes: `The light sheet shows the real slice it is reading. Every bracket is a real output for this patient, who belongs to the test set. It marks about ${val.fp_per_scan.toFixed(0)} wrong spots per scan. That sounds terrible, and it is on purpose: a nodule the scout misses is gone for good, a wrong spot can still be thrown out. If someone asks why some marks lie outside the lungs: the scout reads whole slices, and we never told it where the lungs are.`,
       },
     ],
   };
@@ -146,12 +146,13 @@ function sweepScene({ json }) {
 function clearScene({ json }) {
   const ours = patientNumbers(json);
   const total = json.joinedTest.protagonist_scan.candidates.length;
+  const share = ours.found === ours.nodules ? `All ${ours.nodules} of this patient's nodules` : `${ours.found} of this patient's ${ours.nodules} nodules`;
   const left = (t) => Math.max(ours.kept, Math.round(total * (1 - Math.min(1, ramp(t, 1.2, 5) * 1.02))));
   return {
     id: 'clear', set: 'chest', name: 'The judge clears the room',
     beats: [
       {
-        title: 'And the judge clears the room.', caption: `${ours.spots} spots become ${ours.kept}. ${ours.found} of this patient's ${ours.nodules} nodules are among them, with ${ours.alarms} false alarms.`,
+        title: 'And the judge clears the room.', caption: `${ours.spots} spots become ${ours.kept}. ${share} are among them, with ${ours.alarms} false alarms.`,
         at: 'left', move: 7, sound: 'drop', proof: ['exam'],
         pose: (t) => ({ ...LUNGS, spots: 1, sweep: BOTTOM - 1, drop: ramp(t, 1.2, 5), ring: ramp(t, 6.2, 1.2), dist: 4.4, yaw: 0.75 + drift(t, 0.03), pitch: 0.12, px: 0.25 }),
         timing: { drop: [0, 0], ring: [0, 0], sweep: [0, 0.2] },
@@ -183,7 +184,7 @@ function examScene({ json }) {
         at: 'bottom', size: 'big', move: 4.5, sound: 'lights', proof: ['exam', 'curve'],
         pose: (t) => ({ ...view, result: 1, yaw: 0.05 - drift(t, 0.006), dist: 7.4 }),
         timing: { result: [0.4, 4] },
-        notes: `The scout had reached ${test.unet_only.nodules.found} of the ${test.unet_only.nodules.total}. The judge dropped ${test.unet_only.nodules.found - at.nodules.found} of those while removing ${Math.round((1 - at.false_alarms / test.unet_only.false_alarms) * 100)}% of the wrong spots. The share found is ${gap.toFixed(0)} points ${direction} validation. If someone compares this with the ${evalTest.at_chosen_threshold.nodules.found} from before: that was the judge alone, with a ready-made list and a stricter rule for what counts as a match, so it is not the same measurement.`,
+        notes: `The scout had reached ${test.unet_only.nodules.found} of the ${test.unet_only.nodules.total}. The judge dropped ${test.unet_only.nodules.found - at.nodules.found} of those while removing ${Math.round((1 - at.false_alarms / test.unet_only.false_alarms) * 100)}% of the wrong spots. The line was set where validation gave ${val.headline.fp_per_scan.toFixed(1)} false alarms per scan. Here it gave ${at.fp_per_scan.toFixed(1)}, and we report it as it came. The share found is ${gap.toFixed(0)} points ${direction} validation. The first test was also above it, on the same ${test.scans} scans, so these scans may simply be a little easier. If someone compares this with the ${evalTest.at_chosen_threshold.nodules.found} from before: that was the judge alone, with a ready-made list and a stricter rule for what counts as a match, so it is not the same measurement.`,
       },
       {
         title: `${missed} are still dark.`, caption: 'A missed nodule matters more than a false alarm. This is what a next version has to fix.',
