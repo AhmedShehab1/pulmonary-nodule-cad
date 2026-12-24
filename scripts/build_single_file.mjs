@@ -92,7 +92,7 @@ function extractFontFaceBlocks(cssText) {
   return blocks;
 }
 
-/** Takes any address: Google sends GitHub's computers to `/l/font?kit=` instead of a `.woff2` file. */
+/** Takes any address: Google usually names a `.woff2` file, but in some builds `/l/font?kit=` for the same font. */
 async function inlineWoff2Block(fontFaceCss) {
   const url = fontFaceCss.match(/url\((https?:\/\/[^)]+)\)/i)?.[1];
   if (!url) {
