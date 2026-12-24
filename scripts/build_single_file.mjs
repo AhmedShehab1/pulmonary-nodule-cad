@@ -92,19 +92,23 @@ function extractFontFaceBlocks(cssText) {
   return blocks;
 }
 
+/** Takes any address: Google sends GitHub's computers to `/l/font?kit=` instead of a `.woff2` file. */
 async function inlineWoff2Block(fontFaceCss) {
-  const urlMatch = fontFaceCss.match(/url\((https?:\/\/[^)]+\.woff2)\)/i);
-  if (!urlMatch) {
-    return fontFaceCss;
+  const url = fontFaceCss.match(/url\((https?:\/\/[^)]+)\)/i)?.[1];
+  if (!url) {
+    throw new Error(`No font address in ${fontFaceCss}`);
   }
-  const response = await fetch(urlMatch[1], {
+  const response = await fetch(url, {
     headers: { 'User-Agent': CHROME_WOFF2_UA },
   });
   if (!response.ok) {
-    throw new Error(`Failed to fetch font ${urlMatch[1]}: HTTP ${response.status}`);
+    throw new Error(`Failed to fetch font ${url}: HTTP ${response.status}`);
   }
-  const base64 = Buffer.from(await response.arrayBuffer()).toString('base64');
-  return fontFaceCss.replace(urlMatch[1], `data:font/woff2;base64,${base64}`);
+  const font = Buffer.from(await response.arrayBuffer());
+  if (font.toString('latin1', 0, 4) !== 'wOF2') {
+    throw new Error(`Not a woff2 font: ${url}`);
+  }
+  return fontFaceCss.replace(url, `data:font/woff2;base64,${font.toString('base64')}`);
 }
 
 function readFontsUrl(templateHtml) {
