@@ -1,4 +1,6 @@
-# Pulmonary Nodule CAD — Three-Act Story & Visual Contract
+# Pulmonary Nodule CAD — Story & Visual Contract
+
+> **Current presentation: `story/`** (one continuous deck, see [The story deck](#the-story-deck-story)). `act-1-data-refinery/` and `act-2-verdict/` are the earlier three-act version. They still build and are kept for reference; their beat tables below describe them, not the new deck. The integrity rules apply to both.
 
 ## Thesis Candidate
 > Almost every candidate in a CT scan is noise; we built the pipeline that turns one real scan into evidence a model can learn from, and we show what it finds and what it misses.
@@ -27,7 +29,7 @@
 ## Real vs Illustration Rule
 - Use **real LUNA16 data** whenever an image or number serves as evidence (exported via notebooks and tracked in `presentation/assets/README.md`).
 - Use **procedural graphics** only as conceptual metaphor (e.g., candidate point cloud, coordinate lattice, cache ring, split arc).
-- Label any procedural medical imagery explicitly as **`illustration`** on screen and in speaker notes.
+- Label any procedural medical imagery explicitly as **`illustration`** on screen and in speaker notes. (The story deck contains none.)
 
 ## Integrity Rules
 - **No hand-typed metrics**: Every number on screen or in notes must trace to a repo file, a notebook output, or a cited source.
@@ -225,11 +227,34 @@ Each FROC row reads its threshold from that split's own score curve to match the
 | `4.0` | `0.890431` | `352` | `0.924` (`0.9236`) | `93 / 105` | `0.886` (`0.8857`) |
 | `8.0` | `0.607684` | `704` | `0.972` (`0.9722`) | `99 / 105` | `0.943` (`0.9429`) |
 
-### Act III — Full-CT Segmentation *(Owner: TBD)*
+### Act III — Full-CT Segmentation
 
-| ID | One-Sentence Message | Evidence Source | Status |
-| --- | --- | --- | --- |
-| | | | |
+Told in the story deck, scenes 14-19. Ground truth is the ball mask described in the Act III pre-registration.
+
+---
+
+## The Story Deck (`story/`)
+
+One continuous film about one real patient: the pre-registered protagonist nodule is hunted from the raw scan to the final answer. The two networks have one plain name each, used everywhere: the U-Net is **the scout** (where to look) and the 3D CNN is **the judge** (is it a nodule). The scene list is in [`story/STORYBOARD.md`](../story/STORYBOARD.md).
+
+**Two layers.** The film shows a full-screen place and a few words. Behind every scene sits a proof page (`D`) with the diagram, the numbers and an explanation long enough to be read alone.
+
+**What changed from the three acts, and why**
+- The chest is the real scan, ray-marched live with baked shadows. No procedural anatomy is left, so nothing needs the `illustration` label.
+- A picture must explain its sentence. Decorative objects (glowing nodule in a wire box, glass cube, cache ring) were replaced by the real thing they stood for: laser sheets at the nodule's real coordinates, the real box cut out of the real lung, a race that replays the measured read times.
+- The unrecorded `subset0` noise pilot is gone. The noise result now cites only recorded runs.
+- Ring (amber) = ground truth. Corner brackets (cyan) = model. Solid = found, dashed or dark = missed.
+
+**Staging that must stay honest**
+- The landscape is one axial slice; height is Hounsfield units after light smoothing.
+- In the sea, column height is the judge's score in log odds, and the water line is a score threshold on the same scale. Columns sit at the suspects' real left-right and front-back positions, moved apart just enough not to overlap.
+- The race runs at the measured average time per box. It is not sped up.
+- The archive has one box per scan. Subsets 6-8 were never downloaded and stay dark.
+- The amber tissue in close-ups is the voxels inside the annotated ball, drawn at their own density and coloured by us.
+
+**Where every number comes from**: `story/assets.json` lists the only files the deck may read. A missing file stops the build; there are no default values. `npm run test:story` compares the headline numbers with those files.
+
+**Cache benchmark, repeated**: the older slide quoted `0.29 ms` and `~1,001x`, measured on a float32 cache format that training no longer uses. On the int16 format in use the numbers are `340.6 ms` uncached, `1.94 ms` saved, `176x`, with files `2.3x` smaller (`143` vs `329` KiB per box).
 
 ---
 

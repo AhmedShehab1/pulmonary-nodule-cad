@@ -1,0 +1,27 @@
+# Publishes the story deck to GitHub Pages. Runs only when started by hand
+# (Actions, "Publish story", Run workflow), after Pages is set to "GitHub Actions" in Settings.
+name: Publish story
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y webp
+      - run: npm ci
+      - run: npm run build:story
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: story/dist
+      - id: deploy
+        uses: actions/deploy-pages@v4

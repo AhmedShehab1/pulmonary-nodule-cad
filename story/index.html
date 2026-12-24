@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>One nodule in 62 million voxels</title>
+  <meta name="description" content="How we built a lung nodule detector on LUNA16, told through one real CT scan.">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..600&family=Newsreader:opsz,wght@6..72,400..500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./film.css">
+</head>
+<body>
+  <canvas id="stage" aria-label="Animated view of a real chest CT scan"></canvas>
+  <div id="film" aria-live="polite"></div>
+  <section id="proof" aria-label="Details behind this scene"></section>
+  <div id="ui"></div>
+  <div id="loading"><p>Opening the scan</p><i></i></div>
+  <script type="importmap">
+    {"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

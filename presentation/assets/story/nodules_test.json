@@ -1,0 +1,544 @@
+{
+  "schema_version": 1,
+  "created_utc": "2026-12-24T07:49:54.262937+00:00",
+  "git": {
+    "commit": "1f50ae87e075d2c73cb7dabaf656acc944f487c5",
+    "dirty": false
+  },
+  "split": "test",
+  "scans": 88,
+  "tile": 48,
+  "columns": 15,
+  "hu_window": [
+    -1000,
+    400
+  ],
+  "nodules": [
+    {
+      "scan_ordinal": 0,
+      "diameter_mm": 21.08961863,
+      "mm_per_px": 0.859375
+    },
+    {
+      "scan_ordinal": 2,
+      "diameter_mm": 5.915845183,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 2,
+      "diameter_mm": 5.48467872,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 2,
+      "diameter_mm": 6.47796611,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 2,
+      "diameter_mm": 4.362886498,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 2,
+      "diameter_mm": 5.885443068,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 2,
+      "diameter_mm": 5.734744196,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 2,
+      "diameter_mm": 4.3556589,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 2,
+      "diameter_mm": 9.104624209,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 3,
+      "diameter_mm": 7.360638607,
+      "mm_per_px": 0.5859379768371582
+    },
+    {
+      "scan_ordinal": 3,
+      "diameter_mm": 4.912791975,
+      "mm_per_px": 0.5859379768371582
+    },
+    {
+      "scan_ordinal": 4,
+      "diameter_mm": 5.118825049,
+      "mm_per_px": 0.6035159826278687
+    },
+    {
+      "scan_ordinal": 7,
+      "diameter_mm": 5.174837024,
+      "mm_per_px": 0.65625
+    },
+    {
+      "scan_ordinal": 7,
+      "diameter_mm": 5.600330272,
+      "mm_per_px": 0.65625
+    },
+    {
+      "scan_ordinal": 7,
+      "diameter_mm": 3.393985464,
+      "mm_per_px": 0.65625
+    },
+    {
+      "scan_ordinal": 7,
+      "diameter_mm": 4.054585195,
+      "mm_per_px": 0.65625
+    },
+    {
+      "scan_ordinal": 7,
+      "diameter_mm": 4.732833115,
+      "mm_per_px": 0.65625
+    },
+    {
+      "scan_ordinal": 9,
+      "diameter_mm": 12.03514375,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 9,
+      "diameter_mm": 7.183794081,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 11,
+      "diameter_mm": 17.37441249,
+      "mm_per_px": 0.8203120231628418
+    },
+    {
+      "scan_ordinal": 13,
+      "diameter_mm": 6.022565899,
+      "mm_per_px": 0.6269530057907104
+    },
+    {
+      "scan_ordinal": 16,
+      "diameter_mm": 7.047024057,
+      "mm_per_px": 0.8203120231628418
+    },
+    {
+      "scan_ordinal": 17,
+      "diameter_mm": 24.28186352,
+      "mm_per_px": 0.7324219942092896
+    },
+    {
+      "scan_ordinal": 18,
+      "diameter_mm": 8.833712029,
+      "mm_per_px": 0.6640625
+    },
+    {
+      "scan_ordinal": 18,
+      "diameter_mm": 12.56457376,
+      "mm_per_px": 0.6640625
+    },
+    {
+      "scan_ordinal": 19,
+      "diameter_mm": 21.45372882,
+      "mm_per_px": 0.8203120231628418
+    },
+    {
+      "scan_ordinal": 19,
+      "diameter_mm": 8.785832848,
+      "mm_per_px": 0.8203120231628418
+    },
+    {
+      "scan_ordinal": 19,
+      "diameter_mm": 12.82311988,
+      "mm_per_px": 0.8203120231628418
+    },
+    {
+      "scan_ordinal": 20,
+      "diameter_mm": 19.0442187,
+      "mm_per_px": 0.7421879768371582
+    },
+    {
+      "scan_ordinal": 21,
+      "diameter_mm": 16.04323095,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 22,
+      "diameter_mm": 5.562150111,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 24,
+      "diameter_mm": 3.270466947,
+      "mm_per_px": 0.6640620231628418
+    },
+    {
+      "scan_ordinal": 24,
+      "diameter_mm": 6.409813214,
+      "mm_per_px": 0.6640620231628418
+    },
+    {
+      "scan_ordinal": 25,
+      "diameter_mm": 15.48070961,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 26,
+      "diameter_mm": 4.286161529,
+      "mm_per_px": 0.625
+    },
+    {
+      "scan_ordinal": 27,
+      "diameter_mm": 7.794843882,
+      "mm_per_px": 0.662109375
+    },
+    {
+      "scan_ordinal": 27,
+      "diameter_mm": 11.47520609,
+      "mm_per_px": 0.662109375
+    },
+    {
+      "scan_ordinal": 29,
+      "diameter_mm": 3.887997704,
+      "mm_per_px": 0.5859379768371582
+    },
+    {
+      "scan_ordinal": 30,
+      "diameter_mm": 20.15998367,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 31,
+      "diameter_mm": 6.67566416,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 31,
+      "diameter_mm": 5.611381537,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 31,
+      "diameter_mm": 9.697334131,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 31,
+      "diameter_mm": 6.734930528,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 31,
+      "diameter_mm": 7.21357337,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 31,
+      "diameter_mm": 6.554327379,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 31,
+      "diameter_mm": 6.269450237,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 31,
+      "diameter_mm": 6.39203287,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 31,
+      "diameter_mm": 5.512269698,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 32,
+      "diameter_mm": 5.295986982,
+      "mm_per_px": 0.5859379768371582
+    },
+    {
+      "scan_ordinal": 33,
+      "diameter_mm": 8.260459929,
+      "mm_per_px": 0.64453125
+    },
+    {
+      "scan_ordinal": 34,
+      "diameter_mm": 4.515921778,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 34,
+      "diameter_mm": 8.196011407,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 35,
+      "diameter_mm": 4.991628467,
+      "mm_per_px": 0.5234379768371582
+    },
+    {
+      "scan_ordinal": 36,
+      "diameter_mm": 4.355305398,
+      "mm_per_px": 0.611328125
+    },
+    {
+      "scan_ordinal": 37,
+      "diameter_mm": 4.129168997,
+      "mm_per_px": 0.638671875
+    },
+    {
+      "scan_ordinal": 38,
+      "diameter_mm": 23.57156231,
+      "mm_per_px": 0.66796875
+    },
+    {
+      "scan_ordinal": 39,
+      "diameter_mm": 10.7221465,
+      "mm_per_px": 0.7421879768371582
+    },
+    {
+      "scan_ordinal": 39,
+      "diameter_mm": 4.761221031,
+      "mm_per_px": 0.7421879768371582
+    },
+    {
+      "scan_ordinal": 40,
+      "diameter_mm": 13.18081087,
+      "mm_per_px": 0.66796875
+    },
+    {
+      "scan_ordinal": 41,
+      "diameter_mm": 4.65186366,
+      "mm_per_px": 0.5859375
+    },
+    {
+      "scan_ordinal": 41,
+      "diameter_mm": 6.385959004,
+      "mm_per_px": 0.5859375
+    },
+    {
+      "scan_ordinal": 41,
+      "diameter_mm": 7.186704876,
+      "mm_per_px": 0.5859375
+    },
+    {
+      "scan_ordinal": 41,
+      "diameter_mm": 14.79788128,
+      "mm_per_px": 0.5859375
+    },
+    {
+      "scan_ordinal": 41,
+      "diameter_mm": 6.489388614,
+      "mm_per_px": 0.5859375
+    },
+    {
+      "scan_ordinal": 42,
+      "diameter_mm": 4.341588419,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 42,
+      "diameter_mm": 4.635624615,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 42,
+      "diameter_mm": 3.923712299,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 44,
+      "diameter_mm": 12.1674054,
+      "mm_per_px": 0.8203120231628418
+    },
+    {
+      "scan_ordinal": 44,
+      "diameter_mm": 12.07617755,
+      "mm_per_px": 0.8203120231628418
+    },
+    {
+      "scan_ordinal": 45,
+      "diameter_mm": 5.52981148,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 47,
+      "diameter_mm": 4.084912815,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 51,
+      "diameter_mm": 10.60627713,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 52,
+      "diameter_mm": 8.158102396,
+      "mm_per_px": 0.6445310115814209
+    },
+    {
+      "scan_ordinal": 53,
+      "diameter_mm": 22.03891888,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 57,
+      "diameter_mm": 4.543071313,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 58,
+      "diameter_mm": 3.556818181,
+      "mm_per_px": 0.4609375
+    },
+    {
+      "scan_ordinal": 58,
+      "diameter_mm": 6.661399227,
+      "mm_per_px": 0.4609375
+    },
+    {
+      "scan_ordinal": 62,
+      "diameter_mm": 11.06629748,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 63,
+      "diameter_mm": 7.59997723,
+      "mm_per_px": 0.8046875
+    },
+    {
+      "scan_ordinal": 64,
+      "diameter_mm": 9.48489034,
+      "mm_per_px": 0.6054689884185791
+    },
+    {
+      "scan_ordinal": 64,
+      "diameter_mm": 4.666322736,
+      "mm_per_px": 0.6054689884185791
+    },
+    {
+      "scan_ordinal": 64,
+      "diameter_mm": 6.853377495,
+      "mm_per_px": 0.6054689884185791
+    },
+    {
+      "scan_ordinal": 64,
+      "diameter_mm": 5.772283337,
+      "mm_per_px": 0.6054689884185791
+    },
+    {
+      "scan_ordinal": 64,
+      "diameter_mm": 4.835148932,
+      "mm_per_px": 0.6054689884185791
+    },
+    {
+      "scan_ordinal": 65,
+      "diameter_mm": 5.41336635,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 69,
+      "diameter_mm": 3.832603383,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 71,
+      "diameter_mm": 5.32434611,
+      "mm_per_px": 0.546875
+    },
+    {
+      "scan_ordinal": 72,
+      "diameter_mm": 4.528739349,
+      "mm_per_px": 0.546875
+    },
+    {
+      "scan_ordinal": 72,
+      "diameter_mm": 4.945112775,
+      "mm_per_px": 0.546875
+    },
+    {
+      "scan_ordinal": 73,
+      "diameter_mm": 6.217909816,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 75,
+      "diameter_mm": 12.30437661,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 77,
+      "diameter_mm": 16.72146339,
+      "mm_per_px": 0.5859379768371582
+    },
+    {
+      "scan_ordinal": 78,
+      "diameter_mm": 10.16765351,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 78,
+      "diameter_mm": 7.918815315,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 78,
+      "diameter_mm": 7.023509324,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 78,
+      "diameter_mm": 5.210020858,
+      "mm_per_px": 0.78125
+    },
+    {
+      "scan_ordinal": 79,
+      "diameter_mm": 7.674509542,
+      "mm_per_px": 0.6980000138282776
+    },
+    {
+      "scan_ordinal": 80,
+      "diameter_mm": 5.82215948,
+      "mm_per_px": 0.703125
+    },
+    {
+      "scan_ordinal": 81,
+      "diameter_mm": 14.16781391,
+      "mm_per_px": 0.6640620231628418
+    },
+    {
+      "scan_ordinal": 82,
+      "diameter_mm": 7.47852111,
+      "mm_per_px": 0.724609375
+    },
+    {
+      "scan_ordinal": 82,
+      "diameter_mm": 8.727947616,
+      "mm_per_px": 0.724609375
+    },
+    {
+      "scan_ordinal": 83,
+      "diameter_mm": 17.15613456,
+      "mm_per_px": 0.662109375
+    },
+    {
+      "scan_ordinal": 83,
+      "diameter_mm": 4.25605482,
+      "mm_per_px": 0.662109375
+    },
+    {
+      "scan_ordinal": 84,
+      "diameter_mm": 4.997750194,
+      "mm_per_px": 0.6640625
+    },
+    {
+      "scan_ordinal": 87,
+      "diameter_mm": 9.061649841,
+      "mm_per_px": 0.5859379768371582
+    }
+  ],
+  "found_by_run": {}
+}

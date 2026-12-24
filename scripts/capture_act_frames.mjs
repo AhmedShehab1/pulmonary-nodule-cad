@@ -25,7 +25,7 @@ import { pathToFileURL } from 'node:url';
 import { importPlaywright } from './playwright_loader.mjs';
 
 const HIDE_CSS = {
-  fallback: '#toast, #txt, #f, #notes, #fallback-nav { visibility: hidden !important; }',
+  fallback: '#toast, #txt, #f, #notes, #fallback-nav, #track { visibility: hidden !important; }',
   review: '#toast { visibility: hidden !important; }',
 };
 

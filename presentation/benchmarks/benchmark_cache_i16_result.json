@@ -1,0 +1,85 @@
+{
+  "timestamp_utc": "2026-12-24T05:18:16.157475+00:00",
+  "git_commit": "270ea8c0ddfc0adc92d851f2d767d37488895e0a",
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "cpu_count": 2,
+    "luna_data_dir": "/content/luna16_bench_data"
+  },
+  "config": {
+    "candidates_csv": "candidates_V2.csv",
+    "cache_scope": "luna_raw_candidates_i16__candidates_V2",
+    "cache_backend": "diskcache.FanoutCache(disk=GzipDisk, shards=64, size_limit=3e11)",
+    "ct_ram_cache": "_get_ct_cached @functools.lru_cache(maxsize=1, typed=True)",
+    "num_candidates": 200,
+    "distinct_scans": 10,
+    "width_irc": [
+      32,
+      48,
+      48
+    ],
+    "warm_repeats": 3,
+    "uncached_samples": 40,
+    "seed": 42
+  },
+  "cache_disk": {
+    "total_bytes": 29226592,
+    "total_mib": 27.872650146484375,
+    "kib_per_candidate": 142.70796875
+  },
+  "cold_series_ordered": {
+    "samples": 200,
+    "elapsed_s": 15.309124803000032,
+    "ms_per_sample": 76.54562401500016,
+    "samples_per_s": 13.064104093057447,
+    "ct_cache_hits": 190,
+    "ct_cache_misses": 10
+  },
+  "warm_shuffled_runs": [
+    {
+      "samples": 200,
+      "elapsed_s": 0.3647621889999755,
+      "ms_per_sample": 1.8238109449998774,
+      "samples_per_s": 548.3024448019569,
+      "ct_cache_hits": 0,
+      "ct_cache_misses": 0
+    },
+    {
+      "samples": 200,
+      "elapsed_s": 0.3873008040000059,
+      "ms_per_sample": 1.9365040200000294,
+      "samples_per_s": 516.3944870096292,
+      "ct_cache_hits": 0,
+      "ct_cache_misses": 0
+    },
+    {
+      "samples": 200,
+      "elapsed_s": 0.43627433500000734,
+      "ms_per_sample": 2.1813716750000367,
+      "samples_per_s": 458.4271499720391,
+      "ct_cache_hits": 0,
+      "ct_cache_misses": 0
+    }
+  ],
+  "warm_shuffled_median": {
+    "samples": 200,
+    "elapsed_s": 0.3873008040000059,
+    "ms_per_sample": 1.9365040200000294,
+    "samples_per_s": 516.3944870096292,
+    "ct_cache_hits": 0,
+    "ct_cache_misses": 0
+  },
+  "uncached_shuffled": {
+    "samples": 40,
+    "elapsed_s": 13.623515346999966,
+    "ms_per_sample": 340.58788367499915,
+    "samples_per_s": 2.9360997496735233,
+    "ct_cache_hits": 4,
+    "ct_cache_misses": 36
+  },
+  "speedups": {
+    "cold_series_vs_warm": 39.527738246057964,
+    "uncached_shuffled_vs_warm": 175.87770547204647
+  }
+}
