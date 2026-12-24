@@ -126,6 +126,47 @@ Every public deck cut must include a credits/disclaimer line or slide citing:
 9. **Failure case**: the largest missed test nodule (ties: scan ordinal, then centre).
 10. **Reported whatever the outcome**, next to the validation numbers. CPM is computed with our own code and without LUNA16's excluded-findings list, so it is not a leaderboard score.
 
+**Amendment 1** (2026-12-24, written after seeing the validation result of seed `0` and before `subset9` was staged or evaluated by the joined system). Seed `0` reaches `70/77` validation nodules on whole scans, while an earlier run with the same settings (notebook 05) printed `77/77`. Single runs of this U-Net therefore vary too much to pick one and hope. Rule 3 is extended: besides seed `0` alone and seed `1` alone, the scout may be **both U-Nets together**, where a voxel's probability is the `mean` or the `max` of the two. The four options are compared on validation with rule 5, the highest `selected_variant` CPM goes to the test, and ties go to the simpler option (one network before two, seed `0` before `1`, `mean` before `max`). Everything else stays as written above.
+
+**Choice made on validation** (2026-12-24, committed before `subset9` was staged for the joined system; `54` scans, `77` nodules, from each option's `joined_val.json`):
+
+| Scout | Nodules reached by the scout | False spots per scan | Nodules found by the system at `<= 4` false alarms per scan | CPM |
+| --- | --- | --- | --- | --- |
+| Seed `0` | `70 / 77` | `179` | `65 / 77` | `0.7124` |
+| Seed `1` | `71 / 77` | `189` | `66 / 77` | `0.7180` |
+| **Both, `mean` (selected)** | **`71 / 77`** | **`130`** | **`66 / 77`** | **`0.7217`** |
+| Both, `max` | `70 / 77` | `296` | `65 / 77` | `0.7032` |
+
+Every option selected the scoring variant `top3_classifiers_flips`. Frozen for the test: scout `mean` of seeds `0` and `1`, U-Net threshold `0.5`, `top3_classifiers_flips`, score threshold `0.7673` (exact value in `joined_val.json`).
+
+**Amendment 2** (2026-12-24, written before `subset9` was evaluated by the joined system: the test job was stopped while it was still unpacking the archive, with no scan processed and no result seen). The checkpoint of the earlier December run (`2026-12-17_14.10.54_subsets0-5`, seed `0`, trained by Ziad; `best.pt` SHA-256 `caf613fa0371879a…`) became available after the choice above. Its settings and training code are identical to seeds `0` and `1`, and its saved candidate list reproduces `77 / 77` validation nodules with our scoring code. It would be wrong to leave a finished run of the same experiment out, so two options are added to rule 3 before either is evaluated with the joined system: the **December run alone**, and the **`mean` of all three U-Nets**. They compete with the four options above under the same rule: highest `selected_variant` validation CPM, ties to the option with fewer networks. The choice above is replaced if one of them wins.
+
+| Added option | Nodules reached by the scout | False spots per scan | Nodules found by the system at `<= 4` false alarms per scan | CPM |
+| --- | --- | --- | --- | --- |
+| **December run alone (selected)** | **`77 / 77`** | **`158`** | **`69 / 77`** | **`0.7403`** |
+| All three, `mean` | `72 / 77` | `117` | `67 / 77` | `0.7273` |
+
+**Final choice** (committed before the test was started again): the **December run alone**, which replaces the pair. It also selected `top3_classifiers_flips`. Frozen: U-Net threshold `0.5`, `top3_classifiers_flips`, score threshold `0.7638` (exact value in its `joined_val.json`).
+
+Reported with the result: three identical trainings reached `77`, `70` and `71` validation nodules. Picking the best of them on validation makes its validation numbers optimistic; only the test number is unbiased.
+
+---
+
+## Act III Final test (locked)
+
+<!-- results:act3 -->
+- **Date**: `2026-12-24T07:48:56.950504+00:00`, git commit `bab91f3fbc3661cf1200455348d34cf52dc9b6d0`, `final_test: true`.
+- **Scout**: `2026-12-17_14.10.54_subsets0-5` (`best.pt` SHA-256 `caf613fa0371879a…`); U-Net threshold `0.5`.
+- **Judge**: `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1`, `2026-12-12_15.02.18_balanced_aug_nonoise_s1`, `2026-12-12_15.48.35_balanced_aug_nonoise_s2`; variant `top3_classifiers_flips`.
+- **Score threshold**: `0.7637991905212402`, from validation, unchanged.
+- **Nodules found**: **`100 / 105 (95.2%)`** at **`4.50`** false alarms per scan (`396` on `88` scans).
+- **Scout alone**: reaches `104 / 105 (99.0%)` with `177.4` false spots per scan.
+- **CPM**: `0.7782` (own code, without LUNA16's excluded findings; not a leaderboard score).
+- **Protagonist scan**: `82` spots become `15`; `9 / 9` annotated nodules found, `6` false alarms.
+- **Failure case** (largest missed nodule): `6.7 mm`, scan ordinal `58`, reached by the scout: `true`.
+- `subset9` has now been used once by the classifier and once by the joined system. Any later change is reported as post-test.
+<!-- /results:act3 -->
+
 ---
 
 ## Beat Tables

@@ -1,0 +1,1181 @@
+{
+  "schema_version": 1,
+  "kind": "joined_system_evaluation",
+  "split": "val",
+  "final_test": false,
+  "created_utc": "2026-12-24T07:21:49.231997+00:00",
+  "git": {
+    "commit": "317801dfbe39d042ba50b08cfd6f207ae018518f",
+    "dirty": false
+  },
+  "checkpoints": {
+    "unet": {
+      "run_name": "2026-12-17_14.10.54_subsets0-5",
+      "sha256": "caf613fa0371879a10a7b652b6cc75ff6eb011d417d77dd6708e4c846fbf8f5e"
+    },
+    "classifiers": [
+      {
+        "run_name": "2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1",
+        "sha256": "376e81b5c16bf7a73294afca3e5738bf74da8d2a73949f1a5d09c403fb522619"
+      },
+      {
+        "run_name": "2026-12-12_15.02.18_balanced_aug_nonoise_s1",
+        "sha256": "84eacaa6f07f913a75f6f49ac0523b53f8949d8c03db25a4ce1d5b838231ed4e"
+      },
+      {
+        "run_name": "2026-12-12_15.48.35_balanced_aug_nonoise_s2",
+        "sha256": "de2c2d2ede3f4af10c0195150322b15590a03ccd780aedbfa18d4cb286b7354a"
+      }
+    ]
+  },
+  "seg_threshold": 0.5,
+  "hit_rule": "candidate centre within diameter_mm / 2 of the annotated centre (LUNA16)",
+  "threshold_rule": {
+    "text": "Lowest threshold on validation keeping false alarms <= floor(4 * n_val_scans), applied unchanged to the held-out test set.",
+    "max_fp_per_scan": 4.0
+  },
+  "split_source_csv": "candidates_V2.csv",
+  "scans": 54,
+  "unet_only": {
+    "nodules": {
+      "found": 77,
+      "total": 77,
+      "recall": 1.0
+    },
+    "false_alarms": 8505,
+    "fp_per_scan": 157.5,
+    "candidates": 8584
+  },
+  "variants": {
+    "best_classifier": {
+      "at_threshold": {
+        "threshold": 0.8874002695083618,
+        "nodules": {
+          "found": 66,
+          "total": 77,
+          "recall": 0.8571428571428571
+        },
+        "false_alarms": 216,
+        "fp_per_scan": 4.0
+      },
+      "froc": {
+        "cpm": 0.6753246753246753,
+        "points": [
+          {
+            "fp_per_scan": 0.125,
+            "sensitivity": 0.35064935064935066
+          },
+          {
+            "fp_per_scan": 0.25,
+            "sensitivity": 0.5194805194805194
+          },
+          {
+            "fp_per_scan": 0.5,
+            "sensitivity": 0.6363636363636364
+          },
+          {
+            "fp_per_scan": 1.0,
+            "sensitivity": 0.6883116883116883
+          },
+          {
+            "fp_per_scan": 2.0,
+            "sensitivity": 0.7662337662337663
+          },
+          {
+            "fp_per_scan": 4.0,
+            "sensitivity": 0.8571428571428571
+          },
+          {
+            "fp_per_scan": 8.0,
+            "sensitivity": 0.9090909090909091
+          }
+        ]
+      }
+    },
+    "best_classifier_flips": {
+      "at_threshold": {
+        "threshold": 0.7649829983711243,
+        "nodules": {
+          "found": 68,
+          "total": 77,
+          "recall": 0.8831168831168831
+        },
+        "false_alarms": 216,
+        "fp_per_scan": 4.0
+      },
+      "froc": {
+        "cpm": 0.7309833024118738,
+        "points": [
+          {
+            "fp_per_scan": 0.125,
+            "sensitivity": 0.5064935064935064
+          },
+          {
+            "fp_per_scan": 0.25,
+            "sensitivity": 0.5844155844155844
+          },
+          {
+            "fp_per_scan": 0.5,
+            "sensitivity": 0.6753246753246753
+          },
+          {
+            "fp_per_scan": 1.0,
+            "sensitivity": 0.7012987012987013
+          },
+          {
+            "fp_per_scan": 2.0,
+            "sensitivity": 0.8311688311688312
+          },
+          {
+            "fp_per_scan": 4.0,
+            "sensitivity": 0.8831168831168831
+          },
+          {
+            "fp_per_scan": 8.0,
+            "sensitivity": 0.935064935064935
+          }
+        ]
+      }
+    },
+    "top3_classifiers": {
+      "at_threshold": {
+        "threshold": 0.8040459752082825,
+        "nodules": {
+          "found": 69,
+          "total": 77,
+          "recall": 0.8961038961038961
+        },
+        "false_alarms": 216,
+        "fp_per_scan": 4.0
+      },
+      "froc": {
+        "cpm": 0.7272727272727273,
+        "points": [
+          {
+            "fp_per_scan": 0.125,
+            "sensitivity": 0.4805194805194805
+          },
+          {
+            "fp_per_scan": 0.25,
+            "sensitivity": 0.5974025974025974
+          },
+          {
+            "fp_per_scan": 0.5,
+            "sensitivity": 0.6493506493506493
+          },
+          {
+            "fp_per_scan": 1.0,
+            "sensitivity": 0.7272727272727273
+          },
+          {
+            "fp_per_scan": 2.0,
+            "sensitivity": 0.8311688311688312
+          },
+          {
+            "fp_per_scan": 4.0,
+            "sensitivity": 0.8961038961038961
+          },
+          {
+            "fp_per_scan": 8.0,
+            "sensitivity": 0.9090909090909091
+          }
+        ]
+      }
+    },
+    "top3_classifiers_flips": {
+      "at_threshold": {
+        "threshold": 0.7637991905212402,
+        "nodules": {
+          "found": 69,
+          "total": 77,
+          "recall": 0.8961038961038961
+        },
+        "false_alarms": 216,
+        "fp_per_scan": 4.0
+      },
+      "froc": {
+        "cpm": 0.7402597402597404,
+        "points": [
+          {
+            "fp_per_scan": 0.125,
+            "sensitivity": 0.5324675324675324
+          },
+          {
+            "fp_per_scan": 0.25,
+            "sensitivity": 0.5974025974025974
+          },
+          {
+            "fp_per_scan": 0.5,
+            "sensitivity": 0.6493506493506493
+          },
+          {
+            "fp_per_scan": 1.0,
+            "sensitivity": 0.7532467532467533
+          },
+          {
+            "fp_per_scan": 2.0,
+            "sensitivity": 0.8181818181818182
+          },
+          {
+            "fp_per_scan": 4.0,
+            "sensitivity": 0.8961038961038961
+          },
+          {
+            "fp_per_scan": 8.0,
+            "sensitivity": 0.935064935064935
+          }
+        ]
+      }
+    }
+  },
+  "selected_variant": "top3_classifiers_flips",
+  "headline": {
+    "threshold": 0.7637991905212402,
+    "nodules": {
+      "found": 69,
+      "total": 77,
+      "recall": 0.8961038961038961
+    },
+    "false_alarms": 216,
+    "fp_per_scan": 4.0
+  },
+  "nodules": [
+    {
+      "scan_ordinal": 1,
+      "center_xyz_mm": [
+        -124.8342624,
+        127.2471546,
+        -473.0644785
+      ],
+      "diameter_mm": 10.46585391,
+      "unet_found": true,
+      "max_score": 0.9999997019767761,
+      "found": true
+    },
+    {
+      "scan_ordinal": 2,
+      "center_xyz_mm": [
+        -38.09602046,
+        -106.7054337,
+        -139.5484666
+      ],
+      "diameter_mm": 13.68374597,
+      "unet_found": true,
+      "max_score": 0.9997348785400391,
+      "found": true
+    },
+    {
+      "scan_ordinal": 3,
+      "center_xyz_mm": [
+        86.40287315,
+        50.87510892,
+        -81.3868821
+      ],
+      "diameter_mm": 12.73358119,
+      "unet_found": true,
+      "max_score": 0.9999848008155823,
+      "found": true
+    },
+    {
+      "scan_ordinal": 4,
+      "center_xyz_mm": [
+        -144.2210822,
+        76.8021616,
+        -260.6565506
+      ],
+      "diameter_mm": 6.961023634,
+      "unet_found": true,
+      "max_score": 0.9996644854545593,
+      "found": true
+    },
+    {
+      "scan_ordinal": 4,
+      "center_xyz_mm": [
+        -96.83727606,
+        -5.571432326,
+        -253.0544355
+      ],
+      "diameter_mm": 4.833889744,
+      "unet_found": true,
+      "max_score": 0.219446063041687,
+      "found": false
+    },
+    {
+      "scan_ordinal": 4,
+      "center_xyz_mm": [
+        -144.8248012,
+        71.31022616,
+        -251.0999717
+      ],
+      "diameter_mm": 5.050147896,
+      "unet_found": true,
+      "max_score": 0.8991573452949524,
+      "found": true
+    },
+    {
+      "scan_ordinal": 4,
+      "center_xyz_mm": [
+        -147.2732369,
+        -16.72239867,
+        -240.7544685
+      ],
+      "diameter_mm": 7.196392768,
+      "unet_found": true,
+      "max_score": 0.9988436102867126,
+      "found": true
+    },
+    {
+      "scan_ordinal": 4,
+      "center_xyz_mm": [
+        112.7053209,
+        64.8630062,
+        -243.8057686
+      ],
+      "diameter_mm": 5.898838135,
+      "unet_found": true,
+      "max_score": 0.9999863505363464,
+      "found": true
+    },
+    {
+      "scan_ordinal": 4,
+      "center_xyz_mm": [
+        72.85764176,
+        91.95800608,
+        -225.1181458
+      ],
+      "diameter_mm": 5.997708724,
+      "unet_found": true,
+      "max_score": 0.9974088668823242,
+      "found": true
+    },
+    {
+      "scan_ordinal": 5,
+      "center_xyz_mm": [
+        97.49024191,
+        28.55020986,
+        -160.5336443
+      ],
+      "diameter_mm": 8.842809348,
+      "unet_found": true,
+      "max_score": 0.9999749064445496,
+      "found": true
+    },
+    {
+      "scan_ordinal": 6,
+      "center_xyz_mm": [
+        -58.2494371,
+        -98.05475684,
+        -227.604282
+      ],
+      "diameter_mm": 4.402746921,
+      "unet_found": true,
+      "max_score": 0.9999403953552246,
+      "found": true
+    },
+    {
+      "scan_ordinal": 6,
+      "center_xyz_mm": [
+        -61.47472636,
+        -140.3727694,
+        -59.31736202
+      ],
+      "diameter_mm": 9.326384983,
+      "unet_found": true,
+      "max_score": 0.9997528195381165,
+      "found": true
+    },
+    {
+      "scan_ordinal": 10,
+      "center_xyz_mm": [
+        -96.03191383,
+        60.03021853,
+        -227.4858932
+      ],
+      "diameter_mm": 4.46945041,
+      "unet_found": true,
+      "max_score": 0.9219961762428284,
+      "found": true
+    },
+    {
+      "scan_ordinal": 10,
+      "center_xyz_mm": [
+        -97.15553193,
+        -33.52680778,
+        -220.9102515
+      ],
+      "diameter_mm": 4.97609166,
+      "unet_found": true,
+      "max_score": 0.9912915825843811,
+      "found": true
+    },
+    {
+      "scan_ordinal": 10,
+      "center_xyz_mm": [
+        -60.48501225,
+        95.33178835,
+        -215.8217846
+      ],
+      "diameter_mm": 4.617203255,
+      "unet_found": true,
+      "max_score": 0.9976894855499268,
+      "found": true
+    },
+    {
+      "scan_ordinal": 12,
+      "center_xyz_mm": [
+        -126.7777701,
+        -9.907025513,
+        -175.0163727
+      ],
+      "diameter_mm": 4.991565057,
+      "unet_found": true,
+      "max_score": 0.9856117367744446,
+      "found": true
+    },
+    {
+      "scan_ordinal": 13,
+      "center_xyz_mm": [
+        -126.2838871,
+        4.683453379,
+        -155.2960218
+      ],
+      "diameter_mm": 4.803214362,
+      "unet_found": true,
+      "max_score": 0.992274284362793,
+      "found": true
+    },
+    {
+      "scan_ordinal": 13,
+      "center_xyz_mm": [
+        104.8509634,
+        69.34115982,
+        -148.9084074
+      ],
+      "diameter_mm": 4.326877582,
+      "unet_found": true,
+      "max_score": 0.9999582767486572,
+      "found": true
+    },
+    {
+      "scan_ordinal": 13,
+      "center_xyz_mm": [
+        117.5353489,
+        28.71672637,
+        -121.227376
+      ],
+      "diameter_mm": 5.235946908,
+      "unet_found": true,
+      "max_score": 0.9999890327453613,
+      "found": true
+    },
+    {
+      "scan_ordinal": 14,
+      "center_xyz_mm": [
+        94.32108066,
+        -21.41829214,
+        -154.6986815
+      ],
+      "diameter_mm": 5.806583725,
+      "unet_found": true,
+      "max_score": 0.9617416262626648,
+      "found": true
+    },
+    {
+      "scan_ordinal": 15,
+      "center_xyz_mm": [
+        -103.4902087,
+        -63.80000006,
+        -222.2229424
+      ],
+      "diameter_mm": 7.35278351,
+      "unet_found": true,
+      "max_score": 0.9992475509643555,
+      "found": true
+    },
+    {
+      "scan_ordinal": 16,
+      "center_xyz_mm": [
+        -83.12026192,
+        91.61578275,
+        -320.3531873
+      ],
+      "diameter_mm": 7.90492271,
+      "unet_found": true,
+      "max_score": 0.9998693466186523,
+      "found": true
+    },
+    {
+      "scan_ordinal": 16,
+      "center_xyz_mm": [
+        107.5055367,
+        71.93790105,
+        -278.241906
+      ],
+      "diameter_mm": 4.565784214,
+      "unet_found": true,
+      "max_score": 0.9932286143302917,
+      "found": true
+    },
+    {
+      "scan_ordinal": 17,
+      "center_xyz_mm": [
+        -32.75374084,
+        8.777235784,
+        -111.7798254
+      ],
+      "diameter_mm": 6.975190342,
+      "unet_found": true,
+      "max_score": 0.9995319247245789,
+      "found": true
+    },
+    {
+      "scan_ordinal": 18,
+      "center_xyz_mm": [
+        73.10057831,
+        22.12013499,
+        -219.3862128
+      ],
+      "diameter_mm": 8.10334672,
+      "unet_found": true,
+      "max_score": 0.8778983950614929,
+      "found": true
+    },
+    {
+      "scan_ordinal": 18,
+      "center_xyz_mm": [
+        -93.90331541,
+        -59.88212568,
+        -215.2837448
+      ],
+      "diameter_mm": 3.688042585,
+      "unet_found": true,
+      "max_score": 0.6654520630836487,
+      "found": false
+    },
+    {
+      "scan_ordinal": 19,
+      "center_xyz_mm": [
+        -83.15808281,
+        -21.67899694,
+        -97.00437642
+      ],
+      "diameter_mm": 18.7832325,
+      "unet_found": true,
+      "max_score": 1.0,
+      "found": true
+    },
+    {
+      "scan_ordinal": 20,
+      "center_xyz_mm": [
+        -74.87296853,
+        35.11080854,
+        -36.54442722
+      ],
+      "diameter_mm": 16.2317489,
+      "unet_found": true,
+      "max_score": 0.9867650866508484,
+      "found": true
+    },
+    {
+      "scan_ordinal": 20,
+      "center_xyz_mm": [
+        -2.839756137,
+        15.49133911,
+        -42.88411974
+      ],
+      "diameter_mm": 11.0165788,
+      "unet_found": true,
+      "max_score": 0.8616170883178711,
+      "found": true
+    },
+    {
+      "scan_ordinal": 21,
+      "center_xyz_mm": [
+        54.57771668,
+        137.2790888,
+        -626.5921144
+      ],
+      "diameter_mm": 13.96263215,
+      "unet_found": true,
+      "max_score": 0.9999980926513672,
+      "found": true
+    },
+    {
+      "scan_ordinal": 21,
+      "center_xyz_mm": [
+        109.4341558,
+        229.6163407,
+        -722.0838667
+      ],
+      "diameter_mm": 6.401625027,
+      "unet_found": true,
+      "max_score": 0.9994547963142395,
+      "found": true
+    },
+    {
+      "scan_ordinal": 21,
+      "center_xyz_mm": [
+        96.37514949,
+        213.0800475,
+        -613.5363606
+      ],
+      "diameter_mm": 4.784886899,
+      "unet_found": true,
+      "max_score": 0.9756479859352112,
+      "found": true
+    },
+    {
+      "scan_ordinal": 22,
+      "center_xyz_mm": [
+        -115.6455979,
+        -38.82732218,
+        -109.6419395
+      ],
+      "diameter_mm": 5.738267951,
+      "unet_found": true,
+      "max_score": 0.9999802112579346,
+      "found": true
+    },
+    {
+      "scan_ordinal": 22,
+      "center_xyz_mm": [
+        96.88732872,
+        1.546082872,
+        -74.21168209
+      ],
+      "diameter_mm": 5.063187041,
+      "unet_found": true,
+      "max_score": 0.9999982714653015,
+      "found": true
+    },
+    {
+      "scan_ordinal": 23,
+      "center_xyz_mm": [
+        -55.52821414,
+        245.4376219,
+        -758.1325898
+      ],
+      "diameter_mm": 13.84309944,
+      "unet_found": true,
+      "max_score": 0.999997615814209,
+      "found": true
+    },
+    {
+      "scan_ordinal": 23,
+      "center_xyz_mm": [
+        -116.4604191,
+        230.1689873,
+        -747.8614134
+      ],
+      "diameter_mm": 5.388364876,
+      "unet_found": true,
+      "max_score": 0.9884316325187683,
+      "found": true
+    },
+    {
+      "scan_ordinal": 23,
+      "center_xyz_mm": [
+        12.73732548,
+        216.6918398,
+        -790.0747986
+      ],
+      "diameter_mm": 6.868316403,
+      "unet_found": true,
+      "max_score": 0.9940162301063538,
+      "found": true
+    },
+    {
+      "scan_ordinal": 23,
+      "center_xyz_mm": [
+        -139.713455,
+        186.4162971,
+        -789.1416745
+      ],
+      "diameter_mm": 8.743609647,
+      "unet_found": true,
+      "max_score": 0.9928028583526611,
+      "found": true
+    },
+    {
+      "scan_ordinal": 25,
+      "center_xyz_mm": [
+        64.68198292,
+        32.10248901,
+        -236.2047709
+      ],
+      "diameter_mm": 11.60251126,
+      "unet_found": true,
+      "max_score": 0.9017398953437805,
+      "found": true
+    },
+    {
+      "scan_ordinal": 26,
+      "center_xyz_mm": [
+        74.06556161,
+        -121.2537719,
+        -208.5776702
+      ],
+      "diameter_mm": 6.429381085,
+      "unet_found": true,
+      "max_score": 0.9999937415122986,
+      "found": true
+    },
+    {
+      "scan_ordinal": 27,
+      "center_xyz_mm": [
+        -99.67287454,
+        38.01094057,
+        -117.1044624
+      ],
+      "diameter_mm": 4.683570528,
+      "unet_found": true,
+      "max_score": 0.9999896883964539,
+      "found": true
+    },
+    {
+      "scan_ordinal": 27,
+      "center_xyz_mm": [
+        145.0481102,
+        33.85318709,
+        -189.8031919
+      ],
+      "diameter_mm": 6.242190906,
+      "unet_found": true,
+      "max_score": 0.9999887943267822,
+      "found": true
+    },
+    {
+      "scan_ordinal": 27,
+      "center_xyz_mm": [
+        123.6737499,
+        65.76589059,
+        -210.8132276
+      ],
+      "diameter_mm": 10.83118822,
+      "unet_found": true,
+      "max_score": 1.0,
+      "found": true
+    },
+    {
+      "scan_ordinal": 28,
+      "center_xyz_mm": [
+        -115.3501501,
+        -13.63731068,
+        -174.0566414
+      ],
+      "diameter_mm": 12.98553245,
+      "unet_found": true,
+      "max_score": 0.9999998211860657,
+      "found": true
+    },
+    {
+      "scan_ordinal": 31,
+      "center_xyz_mm": [
+        87.89218568,
+        -56.95129309,
+        -142.9535988
+      ],
+      "diameter_mm": 4.988818646,
+      "unet_found": true,
+      "max_score": 0.9994139075279236,
+      "found": true
+    },
+    {
+      "scan_ordinal": 31,
+      "center_xyz_mm": [
+        -97.01461145,
+        -21.57207523,
+        -127.9731352
+      ],
+      "diameter_mm": 14.21146202,
+      "unet_found": true,
+      "max_score": 0.5234183669090271,
+      "found": false
+    },
+    {
+      "scan_ordinal": 31,
+      "center_xyz_mm": [
+        -29.74141401,
+        -18.46166759,
+        -134.2459518
+      ],
+      "diameter_mm": 17.98864725,
+      "unet_found": true,
+      "max_score": 0.9771328568458557,
+      "found": true
+    },
+    {
+      "scan_ordinal": 32,
+      "center_xyz_mm": [
+        -73.72958121,
+        -50.52444839,
+        -259.1407657
+      ],
+      "diameter_mm": 4.533837123,
+      "unet_found": true,
+      "max_score": 0.9999940395355225,
+      "found": true
+    },
+    {
+      "scan_ordinal": 32,
+      "center_xyz_mm": [
+        -73.96568646,
+        -92.44533909,
+        -238.6529412
+      ],
+      "diameter_mm": 7.185957941,
+      "unet_found": true,
+      "max_score": 0.9998684525489807,
+      "found": true
+    },
+    {
+      "scan_ordinal": 32,
+      "center_xyz_mm": [
+        -52.54525764,
+        -195.1320838,
+        -180.130679
+      ],
+      "diameter_mm": 8.436595788,
+      "unet_found": true,
+      "max_score": 1.0,
+      "found": true
+    },
+    {
+      "scan_ordinal": 32,
+      "center_xyz_mm": [
+        -85.9411151,
+        -169.2745879,
+        -128.3546076
+      ],
+      "diameter_mm": 7.595614881,
+      "unet_found": true,
+      "max_score": 0.9999863505363464,
+      "found": true
+    },
+    {
+      "scan_ordinal": 32,
+      "center_xyz_mm": [
+        32.58870589,
+        -102.4937764,
+        -88.46395383
+      ],
+      "diameter_mm": 5.642186103,
+      "unet_found": true,
+      "max_score": 0.9998164772987366,
+      "found": true
+    },
+    {
+      "scan_ordinal": 32,
+      "center_xyz_mm": [
+        -73.19462067,
+        -102.8061689,
+        -166.8263298
+      ],
+      "diameter_mm": 6.172638207,
+      "unet_found": true,
+      "max_score": 0.9999498724937439,
+      "found": true
+    },
+    {
+      "scan_ordinal": 32,
+      "center_xyz_mm": [
+        106.6949197,
+        -126.2271369,
+        -246.3140429
+      ],
+      "diameter_mm": 22.77961842,
+      "unet_found": true,
+      "max_score": 0.9999995827674866,
+      "found": true
+    },
+    {
+      "scan_ordinal": 33,
+      "center_xyz_mm": [
+        102.2377292,
+        65.32842988,
+        -240.6955559
+      ],
+      "diameter_mm": 18.210145,
+      "unet_found": true,
+      "max_score": 0.7101480960845947,
+      "found": false
+    },
+    {
+      "scan_ordinal": 33,
+      "center_xyz_mm": [
+        22.53616818,
+        34.72145001,
+        -117.4375995
+      ],
+      "diameter_mm": 10.33971307,
+      "unet_found": true,
+      "max_score": 0.9625466465950012,
+      "found": true
+    },
+    {
+      "scan_ordinal": 33,
+      "center_xyz_mm": [
+        60.18947724,
+        -45.04675978,
+        -112.6427797
+      ],
+      "diameter_mm": 8.349225392,
+      "unet_found": true,
+      "max_score": 0.2902482748031616,
+      "found": false
+    },
+    {
+      "scan_ordinal": 33,
+      "center_xyz_mm": [
+        67.82725575,
+        85.37992457,
+        -109.7467238
+      ],
+      "diameter_mm": 32.27003025,
+      "unet_found": true,
+      "max_score": 0.9999797344207764,
+      "found": true
+    },
+    {
+      "scan_ordinal": 33,
+      "center_xyz_mm": [
+        114.1058249,
+        -11.85681073,
+        -165.6215278
+      ],
+      "diameter_mm": 4.915612527,
+      "unet_found": true,
+      "max_score": 0.2786659896373749,
+      "found": false
+    },
+    {
+      "scan_ordinal": 37,
+      "center_xyz_mm": [
+        -104.132632,
+        5.561806071,
+        -43.86310901
+      ],
+      "diameter_mm": 13.14006008,
+      "unet_found": true,
+      "max_score": 0.9972090125083923,
+      "found": true
+    },
+    {
+      "scan_ordinal": 38,
+      "center_xyz_mm": [
+        -20.72433589,
+        -82.43422239,
+        -163.5191536
+      ],
+      "diameter_mm": 9.991058045,
+      "unet_found": true,
+      "max_score": 1.0,
+      "found": true
+    },
+    {
+      "scan_ordinal": 40,
+      "center_xyz_mm": [
+        -120.8495868,
+        38.33931617,
+        -214.8832613
+      ],
+      "diameter_mm": 3.8850462,
+      "unet_found": true,
+      "max_score": 0.9998190999031067,
+      "found": true
+    },
+    {
+      "scan_ordinal": 41,
+      "center_xyz_mm": [
+        108.1375346,
+        -9.028290781,
+        -127.6592922
+      ],
+      "diameter_mm": 9.566936036,
+      "unet_found": true,
+      "max_score": 1.0,
+      "found": true
+    },
+    {
+      "scan_ordinal": 43,
+      "center_xyz_mm": [
+        -97.07004047,
+        -23.31208254,
+        -166.0109699
+      ],
+      "diameter_mm": 10.80320051,
+      "unet_found": true,
+      "max_score": 0.9999406933784485,
+      "found": true
+    },
+    {
+      "scan_ordinal": 43,
+      "center_xyz_mm": [
+        -136.5376416,
+        47.45753694,
+        -191.6392867
+      ],
+      "diameter_mm": 7.851521411,
+      "unet_found": true,
+      "max_score": 0.9999969601631165,
+      "found": true
+    },
+    {
+      "scan_ordinal": 44,
+      "center_xyz_mm": [
+        -152.3569324,
+        -22.28584934,
+        -274.372396
+      ],
+      "diameter_mm": 7.88580587,
+      "unet_found": true,
+      "max_score": 0.9999998211860657,
+      "found": true
+    },
+    {
+      "scan_ordinal": 44,
+      "center_xyz_mm": [
+        -140.77731,
+        -19.60100137,
+        -205.6472092
+      ],
+      "diameter_mm": 6.256102138,
+      "unet_found": true,
+      "max_score": 0.9520401954650879,
+      "found": true
+    },
+    {
+      "scan_ordinal": 48,
+      "center_xyz_mm": [
+        -65.27894703,
+        214.8259826,
+        -493.7114427
+      ],
+      "diameter_mm": 17.30912384,
+      "unet_found": true,
+      "max_score": 0.06786602735519409,
+      "found": false
+    },
+    {
+      "scan_ordinal": 49,
+      "center_xyz_mm": [
+        -107.3201535,
+        -96.36995616,
+        -211.97124
+      ],
+      "diameter_mm": 15.353919,
+      "unet_found": true,
+      "max_score": 1.0,
+      "found": true
+    },
+    {
+      "scan_ordinal": 50,
+      "center_xyz_mm": [
+        -48.61355881,
+        -4.912857615,
+        -81.28505781
+      ],
+      "diameter_mm": 8.349646372,
+      "unet_found": true,
+      "max_score": 0.9999980926513672,
+      "found": true
+    },
+    {
+      "scan_ordinal": 50,
+      "center_xyz_mm": [
+        45.60556588,
+        -33.2289356,
+        -141.7458304
+      ],
+      "diameter_mm": 12.03275908,
+      "unet_found": true,
+      "max_score": 0.9998840689659119,
+      "found": true
+    },
+    {
+      "scan_ordinal": 50,
+      "center_xyz_mm": [
+        56.74074349,
+        -38.92320764,
+        -214.436647
+      ],
+      "diameter_mm": 17.60397571,
+      "unet_found": true,
+      "max_score": 1.0,
+      "found": true
+    },
+    {
+      "scan_ordinal": 50,
+      "center_xyz_mm": [
+        42.18883719,
+        76.001323,
+        -230.0913994
+      ],
+      "diameter_mm": 9.883424209,
+      "unet_found": true,
+      "max_score": 0.9999983906745911,
+      "found": true
+    },
+    {
+      "scan_ordinal": 50,
+      "center_xyz_mm": [
+        23.6228609,
+        78.54201315,
+        -240.7741212
+      ],
+      "diameter_mm": 11.88422357,
+      "unet_found": true,
+      "max_score": 0.9999999403953552,
+      "found": true
+    },
+    {
+      "scan_ordinal": 50,
+      "center_xyz_mm": [
+        17.20501649,
+        8.938617838,
+        -256.5635574
+      ],
+      "diameter_mm": 8.118983019,
+      "unet_found": true,
+      "max_score": 0.4269148111343384,
+      "found": false
+    },
+    {
+      "scan_ordinal": 52,
+      "center_xyz_mm": [
+        107.4054265,
+        -98.91303831,
+        -221.6180235
+      ],
+      "diameter_mm": 5.850666721,
+      "unet_found": true,
+      "max_score": 0.9999650120735168,
+      "found": true
+    },
+    {
+      "scan_ordinal": 53,
+      "center_xyz_mm": [
+        52.99602068,
+        85.06797975,
+        -105.4608119
+      ],
+      "diameter_mm": 8.117918353,
+      "unet_found": true,
+      "max_score": 0.8892693519592285,
+      "found": true
+    }
+  ],
+  "failure_case": {
+    "selection_rule": "largest_missed_nodule",
+    "scan_ordinal": 33,
+    "center_xyz_mm": [
+      102.2377292,
+      65.32842988,
+      -240.6955559
+    ],
+    "diameter_mm": 18.210145,
+    "unet_found": true,
+    "max_score": 0.7101480960845947,
+    "found": false
+  }
+}

@@ -10,6 +10,10 @@ A system that takes a raw chest CT scan and returns a short list of likely lung 
 
 Research prototype, not a diagnostic tool.
 
+<!-- results:headline -->
+**Result on 88 held-out scans, tested once**: starting from nothing but the raw scan, the system finds **100 of 105 annotated nodules** at 4.5 false alarms per scan. The classifier alone, working from the dataset's ready-made candidate list, finds 96 of 105 at 4.2. It uses a stricter matching rule, so the two are not the same measurement.
+<!-- /results:headline -->
+
 ## Current Capabilities
 
 - **Environment-aware configuration (`pulmonary_cad.config`)**: Resolves `LUNA_DATA_DIR`, `LUNA_CACHE_DIR`, `LUNA_RUNS_DIR`, and the active candidate CSV (`CANDIDATES_CSV_FILENAME`, defaulting to `candidates_V2.csv`, overridable via `LUNA_CANDIDATES_CSV`) automatically for local workstations or Google Colab (`/content/luna16`, `/content/cache`, and `/content/drive/MyDrive/luna16_runs`).
@@ -26,6 +30,7 @@ Research prototype, not a diagnostic tool.
 - **Whole-scan segmentation candidates (`pulmonary_cad.inference.seg_candidates`)**: `predictScanProbs` runs the U-Net on every slice of a full scan (7-slice windows, full `512 x 512`) and stacks the maps into a 3D probability volume; `groupCandidates` thresholds it (`prob >= 0.5` by default) and groups touching voxels into 3D blobs (`scipy.ndimage.label`, probability-weighted centre of mass); `blobsToCandidates` converts blob centres to mm with `irc2xyz`; `findScanCandidates` does all three for one scan at several thresholds; `writeCandidatesCsv` / `readCandidatesCsv` store the hand-off file (`seriesuid,coordX,coordY,coordZ,seg_prob,voxels`).
 - **Detection scoring (`pulmonary_cad.inference.seg_evaluation`, `froc`)**: LUNA16 hit rule (a candidate within a nodule's radius finds it; a candidate near no nodule is a false candidate), `DetectionCounts` summed over scans with per-nodule recall and false candidates per scan, and `computeFroc` for the official FROC sensitivities at `1/8`–`8` false positives per scan and their average (CPM).
 - **Classifier on segmentation candidates (`pulmonary_cad.inference.classify_candidates`)**: `loadClassifier` rebuilds `NoduleClassifier3D` from a training `best.pt`, `scoreCandidates` cuts a `(32, 48, 48)` cube around each U-Net candidate and returns the classifier's nodule probability, `scoreCandidatesAllViews` scores each cube with several classifiers and on mirrored copies (ensemble and test-time flips), and `keepNodules` keeps the candidates at or above the classifier's validation-chosen threshold.
+- **Joined system & one-time final test (`pulmonary_cad.inference.joined_report`, `scripts/evaluate_joined_system.py`)**: one or several U-Nets (`NoduleUNetEnsemble`, `mean` or `max`) plus the top three classifiers on whole scans. Validation chooses the scoring variant and threshold; `--split test --final-test` applies them unchanged after checking the SHA-256 of every checkpoint, needs `subset9` to be the only subset on disk, and refuses to run twice. Reports are de-identified JSON files.
 - **Training orchestration, metrics & TensorBoard diagnostics (`pulmonary_cad.training`, `pulmonary_cad.utils.logging`)**: Validated `TrainingConfig` and CLI entry point (`pulmonary-cad-train` / `python -m pulmonary_cad.training.classifier`), idempotent package logging, `NoduleClassifierTrainer` with device selection, SGD optimization, lazy `DataLoader` factories, hardware-only `bfloat16` CUDA AMP (falling back to `float16` + `GradScaler` when native `bfloat16` is unavailable), atomic checkpointing (`last.pt` and `best.pt` via `--checkpoint-metric {f1,recall,auc,loss}`), pure CPU `EpochMetrics` (`pr/precision`, `pr/recall`, `pr/f1`, `roc/auc` plus per-class loss/accuracy with zero-count guards), and TensorBoard PR curves (`pr/curve`) and split positive-probability histograms (`prob/pos`, `prob/neg`).
 
 ## Dataset & Candidate Version (`candidates_V2.csv`)
@@ -38,8 +43,8 @@ The pipeline uses LUNA16's **`candidates_V2.csv`** by default (`754,975` rows, `
 ## Architecture Roadmap
 
 - [x] **Stage 1 — Data Pipeline & Visualization**: LUNA16 metadata indexing, SimpleITK CT ingestion, coordinate transforms, gzip disk caching, PyTorch `Dataset`, and slice inspection tools.
-- [ ] **Stage 2 — 3D Nodule Classification**: 3D CNN candidate classifier, AMP-enabled training/validation loops, per-class metric tracking, experiment logging, class-balanced sampling, and 3D data augmentation.
-- [ ] **Stage 3 — Segmentation & End-to-End CAD**: on-demand nodule masks from annotations (done), 7-slice segmentation dataset (done), 2D U-Net nodule segmentation with Dice-loss training (done), connected-component candidate generation (done), U-Net + classifier pipeline with FROC/CPM evaluation on validation scans (done), and the one-time `subset9` test of the joined system.
+- [x] **Stage 2 — 3D Nodule Classification**: 3D CNN candidate classifier, AMP-enabled training/validation loops, per-class metric tracking, experiment logging, class-balanced sampling, and 3D data augmentation.
+- [x] **Stage 3 — Segmentation & End-to-End CAD**: on-demand nodule masks from annotations, 7-slice segmentation dataset, 2D U-Net nodule segmentation with Dice-loss training, connected-component candidate generation, U-Net + classifier pipeline with FROC/CPM evaluation, and the one-time `subset9` test of the joined system.
 
 ## Repository Structure
 
@@ -208,22 +213,64 @@ The pre-registered Act II training protocol (documented in [presentation/STORY.m
 
 ## Segmentation & Joined-System Results
 
-Validation scans only (every 10th scan of `subset0`–`subset5`: `54` scans, `77` annotated nodules), the same held-out scans as the classifier. `subset9` has not been used.
+The joined system reads a raw scan and nothing else: a 2D U-Net marks suspicious spots, three 3D classifiers score each spot and its mirror images, and one fixed threshold decides. The rules were written down before the test ([presentation/STORY.md](presentation/STORY.md), Act III Pre-Registration with two amendments), and `subset9` was evaluated once.
 
-- **U-Net training** ([notebooks/04_train_segmentation.ipynb](notebooks/04_train_segmentation.ipynb)): 100 epochs on `subset0`–`subset5`, `best.pt` at epoch 78 by validation Dice on `96 x 96` crops: Dice `0.844`, pixel recall `0.827`, precision `0.861`, nodule hit rate `0.961`, false alarms on empty windows `0.019`.
-- **U-Net candidates on whole scans** ([notebooks/05_segmentation_candidates.ipynb](notebooks/05_segmentation_candidates.ipynb)): at threshold `0.5`, **`77/77`** nodules found (recall `1.000`) with `157.5` false candidates per scan (`8,584` candidates in total); thresholds `0.3` / `0.7` give the same recall with `164.3` / `150.9` false candidates per scan. For comparison, `candidates_V2.csv` lists about `856` candidates per scan on these scans and contains `75/77` of the nodules.
-- **U-Net + classifier** ([notebooks/06_segmentation_classifier.ipynb](notebooks/06_segmentation_classifier.ipynb)): classifier run `balanced_aug_nonoise_e30_s1` (picked with the Act II validation rule), threshold `0.87` (`<= 4` false positives per scan on its own validation): **`67/77`** nodules found (recall `0.870`) with `4.1` false candidates per scan; at threshold `0.5`: `70/77` (recall `0.909`) with `8.1` per scan. The classifier alone on `candidates_V2.csv` finds `65/77` at `4.0` per scan.
+<!-- results:details -->
+|  | Validation | Held-out test (`subset9`) |
+| --- | --- | --- |
+| Scans | 54 | 88 |
+| Nodules reached by the scout alone | 77 / 77 (100.0%) | 104 / 105 (99.0%) |
+| False spots per scan, scout alone | 157.5 | 177.4 |
+| **Nodules found by the whole system** | **69 / 77 (89.6%)** | **100 / 105 (95.2%)** |
+| **False alarms per scan** | **4.00** | **4.50** |
+| CPM | 0.740 | 0.778 |
 
-| False positives per scan | 1/8 | 1/4 | 1/2 | 1 | 2 | 4 | 8 | CPM |
+The score threshold (`0.7638`) and the scoring variant were fixed on validation and applied unchanged. With 105 test nodules, the 95% interval for the share found is 89% to 98%. The largest nodule missed on the test is 6.7 mm wide (the scout marked it, the classifiers rejected it).
+
+Held-out test, share of nodules found at each false-alarm level:
+
+| False alarms per scan | 1/8 | 1/4 | 1/2 | 1 | 2 | 4 | 8 | CPM |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| U-Net + best classifier | 0.351 | 0.519 | 0.636 | 0.688 | 0.766 | 0.857 | 0.909 | 0.675 |
-| U-Net + best classifier + flips | 0.506 | 0.584 | 0.675 | 0.701 | 0.831 | 0.883 | 0.935 | 0.731 |
-| U-Net + top 3 classifiers | 0.481 | 0.597 | 0.649 | 0.727 | 0.831 | 0.896 | 0.909 | 0.727 |
-| U-Net + top 3 classifiers + flips | 0.532 | 0.597 | 0.649 | 0.753 | 0.818 | 0.896 | 0.935 | **0.740** |
+| Top 3 classifiers + flips (selected) | 0.514 | 0.610 | 0.724 | 0.829 | 0.867 | 0.952 | 0.952 | 0.778 |
 
-Rows show the share of nodules found (sensitivity) at each level. *Flips* average each candidate's score over the cube as is and mirrored along each of its three axes (`scoreCandidatesAllViews`, `FLIP_DIMS`); *top 3 classifiers* average the three best Act II runs by the validation rule (`balanced_aug_nonoise_e30_s1`, `balanced_aug_nonoise_s1`, `balanced_aug_nonoise_s2`). Both need no training; together they raise the CPM from `0.675` to `0.740`, mostly at the strict levels below 1 false positive per scan.
+Validation, all scoring variants of the selected scout:
 
-The U-Net is tuned to miss no nodule; the classifier then removes about 97% of its false candidates at the cost of 10 nodules. The threshold was chosen on these same scans, so these numbers are slightly optimistic until the one-time `subset9` test.
+| False alarms per scan | 1/8 | 1/4 | 1/2 | 1 | 2 | 4 | 8 | CPM |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Best classifier | 0.351 | 0.519 | 0.636 | 0.688 | 0.766 | 0.857 | 0.909 | 0.675 |
+| Best classifier + flips | 0.506 | 0.584 | 0.675 | 0.701 | 0.831 | 0.883 | 0.935 | 0.731 |
+| Top 3 classifiers | 0.481 | 0.597 | 0.649 | 0.727 | 0.831 | 0.896 | 0.909 | 0.727 |
+| Top 3 classifiers + flips (selected) | 0.532 | 0.597 | 0.649 | 0.753 | 0.818 | 0.896 | 0.935 | 0.740 |
+
+Choice of scout on validation. The highest CPM went to the test:
+
+| Scout | Reached by the scout | False spots per scan | Found by the system | CPM |
+| --- | --- | --- | --- | --- |
+| Seed 0 | 70 / 77 (90.9%) | 179 | 65 / 77 (84.4%) | 0.7124 |
+| Seed 1 | 71 / 77 (92.2%) | 189 | 66 / 77 (85.7%) | 0.7180 |
+| December run (selected) | 77 / 77 (100.0%) | 158 | 69 / 77 (89.6%) | 0.7403 |
+| Seeds 0 and 1, `mean` | 71 / 77 (92.2%) | 130 | 66 / 77 (85.7%) | 0.7217 |
+| Seeds 0 and 1, `max` | 70 / 77 (90.9%) | 296 | 65 / 77 (84.4%) | 0.7032 |
+| All three, `mean` | 72 / 77 (93.5%) | 117 | 67 / 77 (87.0%) | 0.7273 |
+<!-- /results:details -->
+
+- **Mask definition**: LUNA16 gives a centre and a diameter, not outlines. The U-Nets are trained on a ball of the annotated diameter, so their Dice score measures overlap with that ball, not with a radiologist's contour. The output marks where to look; it should not be used to measure a nodule.
+- **Hit rule**: a spot finds a nodule when it lies inside the nodule's radius (LUNA16 rule). Act II matches the dataset's candidate list with a stricter `diameter / 4` box, so the two results are not the same measurement.
+- **Better than validation, which can be chance**: both the system and, earlier, the classifier alone found a larger share on the test scans than on the validation scans. With about a hundred nodules a few points either way are normal, and these scans may simply be a little easier. The fixed threshold also let through slightly more false alarms than the 4 per scan it was set for.
+- **Not a leaderboard score**: CPM is computed with our own code, without LUNA16's list of excluded findings.
+- **Three trainings, one recipe**: the December run (the one shown in notebooks 04-06) and seeds `0` and `1` used identical code and settings, yet they reached `77`, `70` and `71` of the `77` validation nodules. Single runs vary that much. The scout for the test was chosen on validation, which makes its validation numbers optimistic; the test numbers are the unbiased ones.
+
+Reproduce it (needs `subset0`-`subset5` for training and validation, then a folder with only `subset9` for the test):
+
+```bash
+python scripts/train_segmentation.py --seed 0 --comment subsets0-5     # notebook 04 as a command, about 10 minutes on a T4 with a warm cache
+python scripts/evaluate_joined_system.py --seg-run <run> --classifier-group <act2_subsets0-5> --split val
+LUNA_DATA_DIR=<folder with subset9> python scripts/evaluate_joined_system.py --seg-run <run> \
+  --classifier-group <act2_subsets0-5> --split test --final-test --settings-from <run>/joined_val.json
+python scripts/write_results.py                                        # copies the recorded numbers into this file
+```
+
+Several U-Nets can act as one scout with `--seg-run <run_a> <run_b> --merge mean`. That was tried on validation and lost, see the last table.
 
 ## Google Colab Setup
 
