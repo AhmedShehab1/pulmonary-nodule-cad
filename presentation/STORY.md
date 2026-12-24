@@ -139,6 +139,13 @@ Every option selected the scoring variant `top3_classifiers_flips`. Frozen for t
 
 **Amendment 2** (2026-12-24, written before `subset9` was evaluated by the joined system: the test job was stopped while it was still unpacking the archive, with no scan processed and no result seen). The checkpoint of the earlier December run (`2026-12-17_14.10.54_subsets0-5`, seed `0`, trained by Ziad; `best.pt` SHA-256 `caf613fa0371879a…`) became available after the choice above. Its settings and training code are identical to seeds `0` and `1`, and its saved candidate list reproduces `77 / 77` validation nodules with our scoring code. It would be wrong to leave a finished run of the same experiment out, so two options are added to rule 3 before either is evaluated with the joined system: the **December run alone**, and the **`mean` of all three U-Nets**. They compete with the four options above under the same rule: highest `selected_variant` validation CPM, ties to the option with fewer networks. The choice above is replaced if one of them wins.
 
+| Added option | Nodules reached by the scout | False spots per scan | Nodules found by the system at `<= 4` false alarms per scan | CPM |
+| --- | --- | --- | --- | --- |
+| **December run alone (selected)** | **`77 / 77`** | **`158`** | **`69 / 77`** | **`0.7403`** |
+| All three, `mean` | `72 / 77` | `117` | `67 / 77` | `0.7273` |
+
+**Final choice** (committed before the test was started again): the **December run alone**, which replaces the pair. It also selected `top3_classifiers_flips`. Frozen: U-Net threshold `0.5`, `top3_classifiers_flips`, score threshold `0.7638` (exact value in its `joined_val.json`).
+
 Reported with the result: three identical trainings reached `77`, `70` and `71` validation nodules. Picking the best of them on validation makes its validation numbers optimistic; only the test number is unbiased.
 
 ---
@@ -212,7 +219,7 @@ Each FROC row reads its threshold from that split's own score curve to match the
 
 | ID | One-Sentence Message | Evidence Source | Status |
 | --- | --- | --- | --- |
-| | Told in the story deck once it is merged. | `presentation/assets/story/joined_test.json` | Verified |
+| | | | |
 
 ---
 
