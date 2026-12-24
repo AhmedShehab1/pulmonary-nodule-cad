@@ -8,14 +8,10 @@ const TOP = 1.5;
 const BOTTOM = -1.45;
 
 /** What three equal trainings of the scout showed, and what we made of them. */
-export function scoutStory({ joinedVal, scoutDecember, scoutSeed0, scoutSeed1 }) {
-  const runs = [scoutDecember, scoutSeed0, scoutSeed1].map((report) => report.unet_only);
-  const [first, second, third] = runs.map((run) => run.nodules.found);
-  const trained = `We trained it three times with exactly the same settings, and the runs reached ${first}, ${second} and ${third} of the ${runs[0].nodules.total} validation nodules. Luck matters that much.`;
-  const usual = runs.reduce((sum, run) => sum + run.fp_per_scan, 0) / runs.length;
-  return joinedVal.checkpoints.unet.members
-    ? `${trained} So all three vote: we average their answers, which leaves ${joinedVal.unet_only.fp_per_scan.toFixed(0)} false spots per validation scan instead of about ${usual.toFixed(0)}.`
-    : `${trained} We kept the best one, by a rule written down before the test. That flatters its validation numbers a little, so only the test counts.`;
+function scoutStory({ scoutDecember, scoutSeed0, scoutSeed1 }) {
+  const runs = [scoutDecember, scoutSeed0, scoutSeed1].map((report) => report.unet_only.nodules);
+  const [first, second, third] = runs.map((nodules) => nodules.found);
+  return `We trained it three times with exactly the same settings, and the runs reached ${first}, ${second} and ${third} of the ${runs[0].total} validation nodules. Luck matters that much. We kept the best one, by a rule written down before the test. That flatters its validation numbers a little, so only the test counts.`;
 }
 
 /** The scout's spots in our patient, and what the judge keeps. */
@@ -111,7 +107,7 @@ function valleyScene({ json }) {
         notes: 'These panes are the real activations of our trained network on our nodule\'s slice. It takes seven neighbouring slices in. Every step down halves the picture and doubles the number of filters: it loses the exact position but gains an idea of what it is looking at.',
       },
       {
-        title: 'Up, to remember where.', caption: `The beams carry the sharp details across, so it can point at the exact spot.${json.joinedVal.checkpoints.unet.members ? ' Three of these networks vote.' : ''}`,
+        title: 'Up, to remember where.', caption: 'The beams carry the sharp details across, so it can point at the exact spot.',
         at: 'bottom', move: 7, sound: 'warm', proof: ['scout', 'overlap'],
         pose: (t) => ({ wave: Math.min(11, 5.2 + Math.max(0, t - 0.4) * 0.85), tx: end.x - 1.3, ty: end.y - 0.75, dist: 8.2, yaw: -0.42 + drift(t, 0.006), pitch: 0.10, fov: 40, py: 0.12, px: 0.1 }),
         timing: { wave: [0, 0.2] },

@@ -188,7 +188,7 @@ Each FROC row reads its threshold from that split's own score curve to match the
 
 ### Act III — Full-CT Segmentation
 
-Told in the story deck, scenes 18-25. Ground truth is the ball mask described in the Act III pre-registration.
+Told in the story deck, scenes 14-19. Ground truth is the ball mask described in the Act III pre-registration.
 
 ---
 

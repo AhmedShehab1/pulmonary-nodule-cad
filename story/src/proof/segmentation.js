@@ -54,13 +54,12 @@ function unetBeat({ json, images }) {
   const { unet } = json.activations;
   const nodes = unetLayout(unet.level_shapes);
   const run = json.unetRun;
-  const { members } = json.joinedVal.checkpoints.unet;
   return {
     id: 'scout',
     shortTitle: 'The scout: a U-Net',
     headline: 'The scout: a&nbsp;U-Net',
     subtitle: 'It reads seven neighbouring slices and paints the middle one. Going <b>down</b>, it shrinks the image and learns what a nodule looks like. Going <b>up</b>, it brings the detail back and says exactly where.',
-    metric: `${count(unet.params)} adjustable weights, trained for ${run.config.epochs} passes on ${count(run.train_samples)} image patches.${members ? ` We trained ${members.length} of them with the same settings and average their answers.` : ''}`,
+    metric: `${count(unet.params)} adjustable weights, trained for ${run.config.epochs} passes on ${count(run.train_samples)} image patches.`,
     notes: 'These are real activations for our nodule, one channel per level. The dashed links are the skip connections: they carry sharp positions across, which the shrunken image has lost. Training uses Dice loss, which rewards overlap and is not fooled by the enormous amount of background. One patch in three contains a nodule, the others are random places, so the network also learns what is not a nodule.',
     draw(d, t) {
       d.text('7 slices in', 30, 28, { size: 22, weight: 500 });
