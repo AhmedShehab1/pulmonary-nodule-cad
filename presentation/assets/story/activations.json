@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "classifier": {
+    "score_recomputed": 0.9490166902542114,
+    "score_recorded": 0.948961615562439,
+    "block_shapes": [
+      [
+        8,
+        16,
+        24,
+        24
+      ],
+      [
+        16,
+        8,
+        12,
+        12
+      ],
+      [
+        32,
+        4,
+        6,
+        6
+      ],
+      [
+        64,
+        2,
+        3,
+        3
+      ]
+    ],
+    "tile": 48,
+    "maps": 6,
+    "params": 222220
+  },
+  "created_utc": "2026-12-24T05:28:51.526285+00:00",
+  "git": {
+    "commit": "bb81815e10338ba4a6e7a0f6811b586c3765b455",
+    "dirty": true
+  }
+}

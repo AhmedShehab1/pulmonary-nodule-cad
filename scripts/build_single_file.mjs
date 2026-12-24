@@ -19,8 +19,6 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const DEFAULT_ACT_DIR = 'act-1-data-refinery';
 const DEFAULT_OUT_FILE = 'act-1-data-refinery/dist/act-1.html';
 
-const GOOGLE_FONTS_URL =
-  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono&family=Newsreader:ital,wght@0,400;1,400&display=swap';
 const CHROME_WOFF2_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const KEPT_UNICODE_SUBSETS = new Set(['latin', 'latin-ext', 'greek']);
@@ -108,8 +106,16 @@ async function inlineWoff2Block(fontFaceCss) {
   return fontFaceCss.replace(urlMatch[1], `data:font/woff2;base64,${base64}`);
 }
 
-async function fetchEmbeddedFontsCss() {
-  const cssResponse = await fetch(GOOGLE_FONTS_URL, {
+function readFontsUrl(templateHtml) {
+  const match = templateHtml.match(/href="(https:\/\/fonts\.googleapis\.com[^"]+)"/i);
+  if (!match) {
+    throw new Error('index.html has no Google Fonts stylesheet link');
+  }
+  return match[1].replaceAll('&amp;', '&');
+}
+
+async function fetchEmbeddedFontsCss(fontsUrl) {
+  const cssResponse = await fetch(fontsUrl, {
     headers: { 'User-Agent': CHROME_WOFF2_UA },
   });
   if (!cssResponse.ok) {
@@ -302,7 +308,34 @@ function readOptionalJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
+/** Embeds every file listed in `<deck>/assets.json`; a missing file stops the build. */
+function embedListedAssets(listPath, repoRoot) {
+  const list = JSON.parse(fs.readFileSync(listPath, 'utf8'));
+  const mapValues = (entries, read) =>
+    Object.fromEntries(Object.entries(entries).map(([key, file]) => [key, read(path.join(repoRoot, file))]));
+  const payload = {
+    json: mapValues(list.json, (file) => JSON.parse(fs.readFileSync(file, 'utf8'))),
+    images: mapValues(list.images, (file) => {
+      const uri = encodeImageDataUri(file);
+      if (!uri) {
+        throw new Error(`Missing image: ${file}`);
+      }
+      return uri;
+    }),
+  };
+  const scriptSnippet = `window.__EMBEDDED_STORY__=${JSON.stringify(payload)};`;
+  return {
+    scriptSnippet,
+    count: Object.keys(payload.json).length + Object.keys(payload.images).length,
+    payloadBytes: Buffer.byteLength(scriptSnippet, 'utf8'),
+  };
+}
+
 function embedStoryAssets(actDir, repoRoot) {
+  const listPath = path.join(repoRoot, actDir, 'assets.json');
+  if (fs.existsSync(listPath)) {
+    return embedListedAssets(listPath, repoRoot);
+  }
   const actNum = resolveActNumber(actDir);
   const assetsDir = resolveActAssetsDir(actDir, repoRoot);
   if (!assetsDir) {
@@ -393,7 +426,7 @@ async function main() {
 
   const [bundledJs, embeddedFonts] = await Promise.all([
     bundlePresentationJs(entryJsPath, REPO_ROOT),
-    fetchEmbeddedFontsCss(),
+    fetchEmbeddedFontsCss(readFontsUrl(templateHtml)),
   ]);
 
   const singleFileHtml = assembleSingleFileHtml({

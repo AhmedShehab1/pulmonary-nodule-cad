@@ -35,6 +35,7 @@ subset*.zip
 node_modules/
 act-1-data-refinery/dist/
 act-2-verdict/dist/
+story/dist/
 
 # OS and environment files
 .DS_Store

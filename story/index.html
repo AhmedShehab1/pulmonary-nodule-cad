@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>One nodule in 62 million voxels</title>
+  <meta name="description" content="How we built a lung nodule detector on LUNA16, told through one real CT scan.">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..600&family=Newsreader:opsz,wght@6..72,400..500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../presentation/shared/styles/main.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <canvas id="diagram"></canvas>
+  <div id="fallback" hidden></div>
+  <main id="txt" aria-live="polite">
+    <h1 id="h"></h1>
+    <p id="s"></p>
+    <p id="m"></p>
+  </main>
+  <nav id="track" aria-label="Pipeline stage"></nav>
+  <div id="f"></div>
+  <div id="toast" role="status">Press the right arrow or click to continue. N shows notes, G shows all scenes.</div>
+  <div id="notes"><div id="ct"></div><div id="nt"></div></div>
+  <div id="grid"></div>
+  <div id="help">
+    <div>
+      <b>Right arrow, Space, click</b> next scene<br>
+      <b>Left arrow</b> previous scene<br>
+      <b>N</b> speaker notes<br>
+      <b>G</b> all scenes<br>
+      <b>M</b> reduced motion<br>
+      <b>Esc</b> close
+    </div>
+  </div>
+  <script type="importmap">
+    {"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
