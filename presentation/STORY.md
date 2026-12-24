@@ -153,6 +153,16 @@ Reported with the result: three identical trainings reached `77`, `70` and `71` 
 ## Act III Final test (locked)
 
 <!-- results:act3 -->
+- **Date**: `2026-12-24T07:48:56.950504+00:00`, git commit `bab91f3fbc3661cf1200455348d34cf52dc9b6d0`, `final_test: true`.
+- **Scout**: `2026-12-17_14.10.54_subsets0-5` (`best.pt` SHA-256 `caf613fa0371879a…`); U-Net threshold `0.5`.
+- **Judge**: `2026-12-12_20.15.07_balanced_aug_nonoise_e30_s1`, `2026-12-12_15.02.18_balanced_aug_nonoise_s1`, `2026-12-12_15.48.35_balanced_aug_nonoise_s2`; variant `top3_classifiers_flips`.
+- **Score threshold**: `0.7637991905212402`, from validation, unchanged.
+- **Nodules found**: **`100 / 105 (95.2%)`** at **`4.50`** false alarms per scan (`396` on `88` scans).
+- **Scout alone**: reaches `104 / 105 (99.0%)` with `177.4` false spots per scan.
+- **CPM**: `0.7782` (own code, without LUNA16's excluded findings; not a leaderboard score).
+- **Protagonist scan**: `82` spots become `15`; `9 / 9` annotated nodules found, `6` false alarms.
+- **Failure case** (largest missed nodule): `6.7 mm`, scan ordinal `58`, reached by the scout: `true`.
+- `subset9` has now been used once by the classifier and once by the joined system. Any later change is reported as post-test.
 <!-- /results:act3 -->
 
 ---
