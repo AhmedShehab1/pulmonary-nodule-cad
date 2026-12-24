@@ -18,7 +18,7 @@ function landScene({ json }, { space }) {
         title: 'One slice, as a landscape.', caption: 'Height is density. The lungs are valleys, the ribs are peaks.',
         at: 'top', tone: 'dark', move: 7, wait: 3.2, sound: 'wind', proof: ['range'], grade: daylight,
         pose: (t) => ({ ...ground, dist: 2.5, yaw: 0.62 + drift(t, 0.016), pitch: 0.19, tx: 0.0, ty: base + 0.22, tz: 0.0, sunTurn: 52, py: -0.22 }),
-        timing: { vessels: [0, 1.6], haze: [0, 1.6], nodule: [0, 1], lamp: [0, 1], aperture: [0, 1.4], land: [0.5, 1.6], day: [2.2, 3.4], rise: [2.6, 4], glow: [1.5, 2] },
+        timing: { vessels: [0, 1.6], haze: [0, 1.6], spots: [0, 0.7], drop: [0, 0], ring: [0, 0.7], sweep: [0, 0], land: [0.5, 1.6], day: [2.2, 3.4], rise: [2.6, 4], glow: [1.5, 2] },
         notes: 'This is the slice with our nodule. We took the density of every pixel and used it as height. Nothing is sculpted by hand. CT density is measured in Hounsfield units: air is about −1000 and water is 0. That is why the lungs, full of air, are deep valleys.',
       },
       {
@@ -119,6 +119,7 @@ function boxScene({ json }, { hero }) {
         title: 'This is all the judge sees.', caption: '32 small pictures, in order. A nodule comes and goes. A vessel keeps going.',
         at: 'left', move: 3, sound: 'leaf', proof: ['box'],
         pose: (t) => ({ ...near, vessels: 0, haze: 0, glow: 0.12, lift: 1, leaves: 1, leaf: leafAt(t), dist: 1.62, yaw: 0.8, pitch: 0.18, px: 0.30, rest: 0.3, spin: 1.2 }),
+        leave: { pose: { dist: 0.95, leaf: 17 } },
         timing: { cube: [0, 1.2], cubeFill: [0, 1.4], hole: [1.5, 0.1], leaves: [0.7, 1.8], leaf: [0, 0.01], vessels: [0, 1.4], haze: [0, 1.4], nodule: [0, 1], lamp: [0, 1] },
         tags: (t) => [{ world: 'cube', text: '', kind: 'ring small', alpha: Math.abs(leafAt(t) - 17) < 2.4 ? ramp(t, 4, 0.5) : 0 }],
         notes: 'Leaf through with the audience. The nodule appears around the middle pictures and disappears again. Vessels move sideways from picture to picture and stay visible. That is why our judge is a 3D network and not one that looks at a single picture.',

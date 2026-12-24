@@ -85,6 +85,12 @@ body.idle {
   letter-spacing: -0.035em;
 }
 
+.film-text.big .film-title {
+  font-size: clamp(44px, min(7.6vw, 13.6vh), 200px);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
 .film-caption {
   max-width: 30em;
   margin: 2.6vh 0 0;

@@ -1,7 +1,7 @@
 /**
- * Checks the built story deck (`npm run build:story` first): every scene renders without errors
- * at the sizes we present at, text never collides or overflows, headline numbers equal their
- * source files, and no scan identifier is shipped.
+ * Checks the built story deck (`npm run build:story` first): every beat draws without errors at
+ * the sizes we present at, no text runs off the screen, every proof page opens, headline numbers
+ * equal their source files, and no scan identifier is shipped.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,8 +24,8 @@ before(async () => {
 });
 after(() => browser.close());
 
-async function openDeck([width, height], errors) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+async function openDeck([width, height], errors, query = '?still=1') {
+  const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
@@ -33,74 +33,104 @@ async function openDeck([width, height], errors) {
     errors.push(`network request: ${route.request().url()}`);
     return route.abort();
   });
-  await page.goto(HREF);
-  await page.waitForFunction(() => document.body.dataset.ready === 'true', null, { timeout: 30000 });
+  await page.goto(HREF + query);
+  await page.waitForFunction(() => document.body.dataset.ready === 'true', null, { timeout: 60000 });
   return page;
 }
 
-function readScene() {
-  const box = (id) => document.getElementById(id).getBoundingClientRect();
-  const text = (id) => document.getElementById(id).innerText;
-  const last = [...document.querySelectorAll('#txt > *')].filter((el) => el.innerText.trim()).pop();
+/** Runs in the page: draws one settled beat and measures its words. */
+function inspectBeat(index) {
+  const { beats, still } = window.__film;
+  still(index, 20);
+  const box = document.querySelector('.film-text').getBoundingClientRect();
+  const clear = (el) => el.getBoundingClientRect();
+  const [title, caption] = ['.film-title', '.film-caption'].map((s) => clear(document.querySelector(s)));
+  const beat = beats[index];
   return {
-    all: ['h', 's', 'm', 'f', 'nt'].map((id) => document.getElementById(id).textContent).join(' '),
-    headline: text('h'),
-    subtitle: text('s'),
-    textBottom: last.getBoundingClientRect().bottom,
-    trackTop: box('track').top,
-    textRight: Math.max(...[...document.querySelectorAll('#txt > *')].map((el) => el.getBoundingClientRect().right)),
-    pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+    title: beat.title,
+    words: [beat.title, beat.caption, beat.notes, beat.credits || ''].join(' '),
+    left: box.left, top: Math.min(title.top, box.top), right: Math.max(title.right, caption.right), bottom: Math.max(title.bottom, caption.bottom),
+    hasNotes: Boolean(beat.notes),
+    glError: document.getElementById('stage').getContext('webgl2').getError(),
   };
 }
 
-async function readAllScenes(page) {
-  const total = await page.locator('#grid button').count();
-  const scenes = [];
-  for (let i = 0; i < total; i++) {
-    await page.waitForFunction(
-      (n) => document.getElementById('ct').textContent.startsWith(String(n).padStart(2, '0'))
-        && getComputedStyle(document.getElementById('txt')).opacity === '1',
-      i + 1,
-    );
-    scenes.push(await page.evaluate(readScene));
-    await page.keyboard.press('ArrowRight');
-  }
-  return scenes;
+function inspectProof(id) {
+  const { proof } = window.__film;
+  proof.open([id]);
+  proof.frame(performance.now() + 60000);
+  const text = document.querySelector('.proof-text');
+  const report = { id, words: `${text.innerText} ${proof.notes()}`, overflow: text.scrollHeight - text.clientHeight };
+  proof.close();
+  return report;
 }
 
 for (const size of SIZES) {
-  test(`every scene is clean at ${size.join(' x ')}`, { concurrency: true }, async () => {
+  test(`every beat and proof page is clean at ${size.join(' x ')}`, async () => {
     const errors = [];
     const page = await openDeck(size, errors);
-    const scenes = await readAllScenes(page);
+    const count = await page.evaluate(() => window.__film.beats.length);
+    for (let i = 0; i < count; i++) {
+      const beat = await page.evaluate(inspectBeat, i);
+      const where = `beat ${i + 1} (${beat.title})`;
+      assert.doesNotMatch(beat.words, /undefined|NaN|null|\[object/, where);
+      assert.ok(beat.hasNotes, `${where}: no speaker notes`);
+      assert.equal(beat.glError, 0, `${where}: WebGL error`);
+      assert.ok(beat.left >= 0 && beat.right <= size[0] + 1, `${where}: text leaves the screen sideways`);
+      assert.ok(beat.top >= 0 && beat.bottom <= size[1] + 1, `${where}: text leaves the screen`);
+    }
+    for (const id of await page.evaluate(() => window.__film.proof.ids)) {
+      const proof = await page.evaluate(inspectProof, id);
+      assert.doesNotMatch(proof.words, /undefined|NaN|null|\[object/, `proof ${id}`);
+      if (size[0] > size[1]) {
+        assert.ok(proof.overflow <= 2, `proof ${id}: text is cut off by ${proof.overflow} px`);
+      }
+    }
     assert.deepEqual(errors, []);
-    scenes.forEach((scene, i) => {
-      const where = `scene ${i + 1} (${scene.headline})`;
-      assert.doesNotMatch(scene.all, /undefined|NaN|null|\[object/, where);
-      assert.ok(scene.textBottom <= scene.trackTop - 4, `${where}: text runs into the chapter bar`);
-      assert.ok(scene.pageOverflow <= 0, `${where}: page scrolls sideways`);
-      assert.ok(scene.textRight <= (size[0] / size[1] < 1.1 ? size[0] : size[0] * 0.36), `${where}: text runs into the picture`);
-    });
     await page.context().close();
   });
 }
 
+test('every proof a beat asks for exists, and every proof is used', async () => {
+  const page = await openDeck(SIZES[0], []);
+  const { asked, ids } = await page.evaluate(() => ({ asked: window.__film.beats.flatMap((beat) => beat.proof || []), ids: window.__film.proof.ids }));
+  assert.deepEqual([...new Set(asked)].sort(), [...ids].sort());
+  await page.context().close();
+});
+
 test('headline numbers equal their source files', async () => {
   const page = await openDeck(SIZES[0], []);
-  const scenes = await readAllScenes(page);
-  const all = scenes.map((scene) => scene.all.replaceAll('\u00a0', ' ')).join('\n');
+  const all = await page.evaluate(() => window.__film.beats.map((beat) => `${beat.title} ${beat.caption}`).join('\n'));
   const judge = readJson('evalTest').at_chosen_threshold;
-  const joined = readJson('joinedTest').headline;
-  const cache = readJson('cache').speedups.uncached_shuffled_vs_warm;
+  const joined = readJson('joinedTest');
   const expected = [
+    `${readJson('evalTrap').at_threshold_0_5.accuracy_trap_context.accuracy_pct.toFixed(2)}%`,
+    `${judge.nodules.found} of ${judge.nodules.total}`,
+    `${joined.headline.nodules.found} of ${joined.headline.nodules.total}`,
+    `${joined.headline.fp_per_scan.toFixed(1)} false alarms per scan`,
+    `${joined.protagonist_scan.candidates_total} spots become ${joined.protagonist_scan.kept}`,
+    `${Math.round(readJson('cache').speedups.uncached_shuffled_vs_warm)} times faster`,
     readJson('scan').voxels_total.toLocaleString('en-US'),
-    `The locked test: ${judge.nodules.found} of ${judge.nodules.total}`,
-    `From raw scan to answer: ${joined.nodules.found} of ${joined.nodules.total}`,
-    `${joined.fp_per_scan.toFixed(1)} false alarms per scan`,
-    `${Math.round(cache)} times faster`,
-    'Research prototype, not a diagnostic tool.',
   ];
   expected.forEach((fragment) => assert.ok(all.includes(fragment), `missing on screen: ${fragment}`));
+  const credits = await page.evaluate(() => window.__film.beats.map((beat) => beat.credits || '').join(' '));
+  assert.match(credits, /LUNA16 \(CC BY 4\.0\).*LIDC-IDRI \(CC BY 3\.0\).*not a diagnostic tool/);
+  await page.context().close();
+});
+
+test('the film plays, opens a proof page and returns', async () => {
+  const errors = [];
+  const page = await openDeck(SIZES[0], errors, '');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => window.__film.index()), 1);
+  await page.keyboard.press('d');
+  assert.equal(await page.evaluate(() => window.__film.proof.isOpen()), true);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => window.__film.proof.isOpen()), false);
+  assert.equal(await page.evaluate(() => window.__film.index()), 1);
+  await page.keyboard.press('End');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(errors, []);
   await page.context().close();
 });
 
@@ -110,8 +140,8 @@ test('the built file ships no scan identifier and works without WebGL', async ()
   const plain = await playwright.chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-webgl', '--disable-3d-apis'] });
   const page = await plain.newPage();
   await page.goto(HREF);
-  await page.waitForSelector('#fallback-img');
-  const loaded = await page.waitForFunction(() => document.getElementById('fallback-img').naturalWidth > 0, null, { timeout: 10000 });
-  assert.ok(loaded);
+  await page.waitForFunction(() => document.getElementById('still')?.naturalWidth > 0, null, { timeout: 20000 });
+  await page.keyboard.press('ArrowRight');
+  assert.match(await page.evaluate(() => document.getElementById('still').src), /webp|base64/);
   await plain.close();
 });

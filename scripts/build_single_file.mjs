@@ -24,6 +24,7 @@ const CHROME_WOFF2_UA =
 const KEPT_UNICODE_SUBSETS = new Set(['latin', 'latin-ext', 'greek']);
 const WEBP_QUALITY = '82';
 const MAX_SINGLE_FILE_BYTES = 8_000_000;
+const MAX_STORY_BYTES = 14_000_000; // the film carries a whole CT scan
 const RAW_VOLUME_FILE_PATTERN = /\.(mhd|raw|zraw)$/i;
 const DICOM_UID_PATTERN = /1\.3\.6\.1\.4\.1\.\d+/;
 const IMAGE_MIME_BY_EXT = Object.freeze({
@@ -323,6 +324,11 @@ function embedListedAssets(listPath, repoRoot) {
       return uri;
     }),
   };
+  const stillsDir = path.join(path.dirname(listPath), 'stills');
+  if (fs.existsSync(stillsDir)) {
+    const names = fs.readdirSync(stillsDir).filter((name) => name.endsWith('.webp')).sort();
+    payload.stills = Object.fromEntries(names.map((name) => [path.basename(name, '.webp'), encodeImageDataUri(path.join(stillsDir, name))]));
+  }
   const scriptSnippet = `window.__EMBEDDED_STORY__=${JSON.stringify(payload)};`;
   return {
     scriptSnippet,
@@ -441,10 +447,9 @@ async function main() {
   assertNoSeriesUidLeak(singleFileHtml, REPO_ROOT);
 
   const sizeBytes = Buffer.byteLength(singleFileHtml, 'utf8');
-  if (sizeBytes >= MAX_SINGLE_FILE_BYTES) {
-    throw new Error(
-      `Single-file HTML exceeds 8 MB limit: ${sizeBytes.toLocaleString('en-US')} bytes.`,
-    );
+  const limit = path.basename(actDir) === 'story' ? MAX_STORY_BYTES : MAX_SINGLE_FILE_BYTES;
+  if (sizeBytes >= limit) {
+    throw new Error(`Single-file HTML exceeds its limit of ${limit / 1e6} MB: ${sizeBytes.toLocaleString('en-US')} bytes.`);
   }
 
   fs.mkdirSync(path.dirname(outAbsFile), { recursive: true });

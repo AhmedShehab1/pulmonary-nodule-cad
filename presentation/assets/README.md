@@ -101,7 +101,7 @@ Generated deterministically from locked `eval_test.json`, `presentation/assets/a
 
 ## Story Deck Export (`presentation/assets/story/`)
 
-Real data only, about 3 MB. Every JSON file records its creation time and git commit. No file contains a `series_uid`: scans are numbered by their position in the sorted split.
+Real data only, about 4 MB. Every JSON file records its creation time and git commit. No file contains a `series_uid`: scans are numbered by their position in the sorted split.
 
 | File | Made by | Description |
 | --- | --- | --- |
@@ -110,5 +110,8 @@ Real data only, about 3 MB. Every JSON file records its creation time and git co
 | `slices.webp`, `crop.webp` | `export_story_volume.py` | Every second axial slice at `400 × 400`, and the 32 slices of the classifier's box, HU `[-1000, 400]`. |
 | `nodules_val.*`, `nodules_test.*` | `export_story_nodules.py` | One `48 × 48` CT tile per annotated nodule. Validation also stores which Act II runs found it; the export fails unless the flags add up to the recorded counts. |
 | `activations.json`, `classifier_maps.webp`, `unet_*.webp` | `export_story_activations.py` | Real feature maps of the locked classifier and the chosen U-Net on the protagonist nodule. |
+| `film/light.webp`, `film/detail_*.webp`, `film/land.png`, `film/film.json` | `export_story_film.py` | Baked shadow and ambient light for the 3D view, a `0.72 mm` block around the nodule, the nodule's slice with 16-bit Hounsfield values, and the 20 slices on the opening film sheet. |
+| `film/archive.*` | `export_story_archive.py` | One `48 × 48` slice per scan and the part it plays: train, validation, test or unused. |
+| `film/classifier_volumes.png`, `film/unet_decks.webp` | `export_story_activations.py` | Every activation of the classifier, and eight channels per U-Net level, on the protagonist nodule. |
 | `joined_val.json`, `joined_test.json` | `evaluate_joined_system.py` | Recorded results of the joined system. |
 | `unet_run_summary.json` | `train_segmentation.py` | Settings and per-epoch scores of the chosen U-Net. |

@@ -100,8 +100,13 @@ void main() {
   if (uMix <= 0.0) {
     c = look(uColor, vUv);
   } else if (uKind < 0.5) {
-    float p = smoothstep(0.0, 1.0, uMix);
-    c = mix(look(uOther, vUv), look(uColor, vUv), p);
+    c = mix(look(uOther, vUv), look(uColor, vUv), smoothstep(0.0, 1.0, uMix));
+  } else if (uKind > 1.5) {
+    // Through darkness (2) or through light (3): the cut itself is never seen.
+    float gone = 1.0 - abs(uMix * 2.0 - 1.0);
+    c = uMix < 0.5 ? look(uOther, vUv) : look(uColor, vUv);
+    if (uKind < 2.5) c *= pow(1.0 - gone, 1.6);
+    else c = c * (1.0 + 5.0 * gone * gone) + vec3(1.0, 0.76, 0.46) * pow(gone, 3.0) * 4.5;
   } else {
     // Push through: the old picture rushes past while the new one settles into place.
     float p = smoothstep(0.0, 1.0, uMix);

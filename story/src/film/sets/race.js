@@ -44,7 +44,9 @@ export function createRace(gpu, { images, json }) {
     const on = n < count ? 1 : 0;
     const fresh = side === 0 ? Math.max(0, 1 - (p.clock - (n + 1) * speed[0]) * 2.2) * on : 0;
     const tint = side ? [0.16, 0.80, 1.15] : [0.92, 0.97, 1.04];
-    return [...tint.map((v) => v * (0.02 + on * 1.7 + fresh * 2.4) * p.power), 0];
+    const base = Math.max(0.02 + on * 1.7 + fresh * 2.4, p.all * 0.9);
+    const color = p.all > 0 ? tint.map((v) => v + (0.95 - v) * p.all) : tint;
+    return [...color.map((v) => v * base * p.power), 0];
   }
 
   function placePlate(object, i, p) {
@@ -59,7 +61,7 @@ export function createRace(gpu, { images, json }) {
   }
 
   return {
-    defaults: { ...CAMERA_DEFAULTS, clock: 0, power: 1.1, deck: 1, ty: 1.8, dist: 9 },
+    defaults: { ...CAMERA_DEFAULTS, clock: 0, power: 1.1, deck: 1, all: 0, ty: 1.8, dist: 9 },
     resize: room.resize,
     project: room.view.project,
     done,

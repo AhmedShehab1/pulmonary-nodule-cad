@@ -41,7 +41,7 @@ export function planScene({ json }) {
 
 function darkScene() {
   return {
-    id: 'dark', set: 'chest', name: 'A new patient has no list', enter: { kind: 'cross', length: 2 },
+    id: 'dark', set: 'chest', name: 'A new patient has no list', enter: { kind: 'cross', length: 2.4 },
     beats: [
       {
         title: 'A new patient has no list.', caption: 'So far the judge only looked where a file told it to look. Outside the dataset, there is no file.',
@@ -73,6 +73,7 @@ function ballScene({ json }, { hero }) {
         at: 'left', move: 4, sound: 'glass', proof: ['balls'],
         pose: (t) => ({ ...macro, lamp: 0.10, ball: 1, dist: 0.32 - drift(t, 0.0008), yaw: -1.8 + drift(t, 0.012), pitch: 0.12 }),
         timing: { ball: [0.6, 1.8] },
+        leave: { pose: { dist: 0.10, px: 0 } },
         notes: 'Say this openly, it is the weak point of the segmentation. The real nodule is not a perfect ball, as you can see. For our purpose it is enough, because the scout only has to say where to look. It should not be used to measure a nodule.',
       },
     ],
@@ -86,7 +87,7 @@ function valleyScene({ json }) {
   const floor = levelSpot(4);
   const end = levelSpot(8);
   return {
-    id: 'valley', set: 'valley', name: 'The scout', enter: { kind: 'cross', length: 1.8 },
+    id: 'valley', set: 'valley', name: 'The scout', enter: { kind: 'light', length: 1.9 },
     beats: [
       {
         title: 'Down, to learn what.', caption: `The scout is a U-Net with ${count(unet.params)} adjustable numbers. It shrinks the picture and keeps the meaning.`,
@@ -102,6 +103,7 @@ function valleyScene({ json }) {
         at: 'bottom', move: 7, sound: 'warm', proof: ['scout', 'overlap'],
         pose: (t) => ({ wave: Math.min(11, 5.2 + Math.max(0, t - 0.4) * 0.85), tx: end.x - 1.3, ty: end.y - 0.75, dist: 8.2, yaw: -0.42 + drift(t, 0.006), pitch: 0.10, fov: 40, py: 0.12, px: 0.1 }),
         timing: { wave: [0, 0.2] },
+        leave: { pose: { tx: end.x + 1.9, ty: end.y, dist: 1.2, yaw: 0, px: 0, py: 0 } },
         notes: `At the far end is its answer for this slice: one small bright spot. It was trained for ${run.config.epochs} passes on ${count(run.train_samples)} patches, one third with a nodule and two thirds at random places. Press D twice to see how well it matches the balls.`,
       },
     ],
@@ -118,7 +120,7 @@ function sweepScene({ json }) {
   const zAt = (y) => ((y / 1.4875 + 1) / 2) * shape[0] * spacing[2] + origin[2];
   const passed = (t) => marks.filter((z) => z >= zAt(height(t))).length;
   return {
-    id: 'sweep', set: 'chest', name: 'It reads the whole scan', enter: { kind: 'cross', length: 1.8 },
+    id: 'sweep', set: 'chest', name: 'It reads the whole scan', enter: { kind: 'push', length: 1.6 },
     beats: [
       {
         title: 'Now it reads the whole scan.', caption: `Slice by slice, with no list to help. On validation scans it reached ${val.nodules.found} of ${val.nodules.total} nodules.`,
@@ -157,9 +159,9 @@ function examScene({ json }) {
   const missed = at.nodules.total - at.nodules.found;
   const gap = Math.abs(val.headline.nodules.recall - at.nodules.recall) * 100;
   const direction = at.nodules.recall >= val.headline.nodules.recall ? 'above' : 'below';
-  const view = { dist: 7.6, ty: 2.35, fov: 40, py: 0.1 };
+  const view = { dist: 7.9, ty: 2.35, fov: 40, py: 0.24 };
   return {
-    id: 'exam', set: 'exam', name: 'The exam', enter: { kind: 'cross', length: 1.8 },
+    id: 'exam', set: 'exam', name: 'The exam', enter: { kind: 'black', length: 1.8 },
     beats: [
       {
         title: 'The exam, from raw scan to answer.', caption: `The same ${test.scans} locked scans, but this time no list. Every film is one real nodule.`,
@@ -169,7 +171,7 @@ function examScene({ json }) {
       },
       {
         title: `${at.nodules.found} of ${at.nodules.total}`, caption: `With ${at.fp_per_scan.toFixed(1)} false alarms per scan, starting from nothing but the scan.`,
-        at: 'bottom', size: 'huge', move: 4.5, sound: 'lights', proof: ['exam', 'curve'],
+        at: 'bottom', size: 'big', move: 4.5, sound: 'lights', proof: ['exam', 'curve'],
         pose: (t) => ({ ...view, result: 1, yaw: 0.05 - drift(t, 0.006), dist: 7.4 }),
         timing: { result: [0.4, 4] },
         notes: `The scout had reached ${test.unet_only.nodules.found} of the ${test.unet_only.nodules.total}. The judge dropped ${test.unet_only.nodules.found - at.nodules.found} of those while removing ${Math.round((1 - at.false_alarms / test.unet_only.false_alarms) * 100)}% of the wrong spots. The share found is ${gap.toFixed(0)} points ${direction} validation. If someone compares this with the ${evalTest.at_chosen_threshold.nodules.found} from before: that was the judge alone, with a ready-made list and a stricter rule for what counts as a match, so it is not the same measurement.`,
@@ -178,6 +180,7 @@ function examScene({ json }) {
         title: `${missed} are still dark.`, caption: 'A missed nodule matters more than a false alarm. This is what a next version has to fix.',
         at: 'bottom', move: 5, sound: 'off', proof: ['limits'],
         pose: (t) => ({ ...view, result: 1, power: 0.42, ring: 0.35, idle: 0.16, yaw: -0.10 - drift(t, 0.006), dist: 6.4 }),
+        leave: { pose: { power: 0, ring: 0 } },
         notes: `${test.failure_case ? `The largest one it missed is ${test.failure_case.diameter_mm.toFixed(1)} mm wide.` : ''} Say plainly that a real hospital could not use this. Then name what we would do next: train on all scans, use the radiologists' own outlines instead of balls, and test on scans from somewhere else.`,
       },
     ],
@@ -189,7 +192,7 @@ function endScenes({ json }, { sheetPoint }) {
   const heroFound = json.joinedTest.protagonist_scan.nodules.some((n) => n.found && Math.abs(n.diameter_mm - ours.diameter_mm) < 1e-6);
   return [
     {
-      id: 'limits', set: 'chest', name: 'What we do not claim', enter: { kind: 'cross', length: 2 },
+      id: 'limits', set: 'chest', name: 'What we do not claim', enter: { kind: 'cross', length: 2.4 },
       beats: [
         {
           title: 'This is not a diagnosis.', caption: 'One dataset. About a hundred test nodules. It marks spots. It does not measure them, and it cannot say what they are.',

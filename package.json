@@ -7,6 +7,7 @@
     "build:act-1": "node scripts/build_single_file",
     "build:act-2": "node scripts/build_single_file --act act-2-verdict --out act-2-verdict/dist/act-2.html",
     "build:story": "node scripts/build_single_file --act story --out story/dist/index.html",
+    "stills:story": "node scripts/capture_story_stills.mjs",
     "test:story": "node --test scripts/test_story.mjs",
     "test:act-2": "node --test scripts/test_act2_provenance.mjs scripts/test_act2_layout.mjs"
   },

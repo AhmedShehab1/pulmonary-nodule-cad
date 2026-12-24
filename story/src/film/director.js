@@ -9,6 +9,7 @@ export const GRADE = Object.freeze({
 const REST = 60; // seconds after which every scene has settled
 const MIN_SCALE = 0.55;
 const MAX_PIXELS = 3.1e6;
+const KINDS = { cross: 0, push: 1, black: 2, light: 3 };
 
 /** Lowers the resolution when frames stay slow, so weaker machines still move smoothly. */
 function createQuality(onChange) {
@@ -93,26 +94,38 @@ export function createDirector({ canvas, beats, makeSet, isReduced }) {
     };
   }
 
-  function draw(slot, index, t, from) {
+  /** Bends a leaving beat towards its `leave` values while the next one arrives. */
+  function valuesLeaving(leaving, t, length) {
+    const beat = beats[leaving.index];
+    const values = valuesAt(leaving.index, leaving.age + t, leaving.from);
+    const { pose = {}, grade = {} } = beat.leave || {};
+    return {
+      pose: blend(values.pose, { ...values.pose, ...pose }, t, { length }),
+      grade: blend(values.grade, { ...values.grade, ...grade }, t, { length }),
+    };
+  }
+
+  function draw(slot, index, t, values) {
     const beat = beats[index];
-    const values = valuesAt(index, t, from);
     const set = setFor(beat);
     const picture = set.render(renderer, values.pose, { beat: t, scene: performance.now() / 1000, reduced: isReduced(), slot });
     const color = post.applyLens(slot, picture, { focus: picture.focus, aperture: values.pose.aperture || 0 });
     return { color, values, set };
   }
 
+  /** The outgoing picture while a transition lasts, otherwise nothing. */
+  function drawLeaving(leaving, t, length) {
+    const over = !leaving || isReduced() || t >= length;
+    return over ? null : draw(1, leaving.index, leaving.age + t, valuesLeaving(leaving, t, length));
+  }
+
   function show(index, t, from, leaving) {
-    const beat = beats[index];
-    const length = beat.enter?.length ?? 1.1;
-    const mixing = leaving && !isReduced() && t < length;
-    const old = mixing ? draw(1, leaving.index, leaving.age + t, leaving.from) : null;
-    const fresh = draw(0, index, t, from);
+    const { length, kind } = { length: 1.1, kind: 'cross', ...beats[index].enter };
+    const old = drawLeaving(leaving, t, length);
+    const fresh = draw(0, index, t, valuesAt(index, t, from));
     live = { ...fresh, index, t };
-    post.present({
-      color: fresh.color, other: old && old.color, mix: clamp01(t / length), kind: beat.enter?.kind === 'push' ? 1 : 0,
-      grade: fresh.values.grade, time: performance.now() / 1000,
-    });
+    const mixed = old ? { other: old.color, grade: blend(old.values.grade, fresh.values.grade, t, { length }) } : { grade: fresh.values.grade };
+    post.present({ color: fresh.color, mix: clamp01(t / length), kind: KINDS[kind], time: performance.now() / 1000, ...mixed });
   }
 
   function go(index) {
@@ -139,7 +152,7 @@ export function createDirector({ canvas, beats, makeSet, isReduced }) {
     pause: () => { last = 0; },
     /** Draws a beat once, unseen, so its shaders and textures are ready when it is needed. */
     prepare(index) {
-      const { color, values } = draw(0, index, REST, null);
+      const { color, values } = draw(0, index, REST, valuesAt(index, REST, null));
       post.present({ color, grade: { ...values.grade, black: 1 }, time: 0 });
     },
     /** Draws one exact moment, for stills and tests. */

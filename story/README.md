@@ -1,6 +1,13 @@
 # The story deck
 
-A browser presentation that follows one real nodule through the whole project, from the raw CT scan to the final test. 27 scenes in five chapters: the hunt, the data, the judge (3D classifier), the scout (U-Net), the exam.
+A browser film about one real patient. It follows a single 6.4 mm nodule from the raw CT scan to the final test of the finished system, and it is rendered live from the scan itself.
+
+It has two layers:
+
+- **The film** is what the room sees: full-screen places, a few words, a camera that keeps moving.
+- **The proof** is one key away. Press `D` in a scene and the diagram with the real numbers opens over it. Use it for questions.
+
+Nothing in it is an illustration. Rooms, light and colour are staging. Every slice, height, light, position, count and time is recorded data from this project.
 
 ## Present it
 
@@ -10,41 +17,59 @@ npm run build:story
 open story/dist/index.html
 ```
 
-The built file is self-contained: no server, no internet. Use Chrome in full screen (`Ctrl` `Cmd` `F`).
+The built file is self-contained: no server and no internet needed. Use Chrome in full screen (`F`, or `Ctrl` `Cmd` `F`). The first seconds prepare all scenes, so nothing stutters later.
 
 | Key | What it does |
 | --- | --- |
-| Right arrow, Space, click | Next scene |
-| Left arrow | Previous scene |
-| `N` | Speaker notes, with the details to say out loud and where they live in the code |
+| Right arrow, Space, click | Next |
+| Left arrow | Back |
+| `D` | The details behind this scene. Press again for the next page, Right arrow to return to the film |
+| `N` | Speaker notes: what to say, and what people tend to ask |
 | `G` | All scenes, to jump during questions |
-| Up and down arrows, mouse wheel | Scroll through the CT in "Can you find it?" |
+| `A` | Plays by itself, for visitors or for recording a video |
+| `S` | Sound on or off. All sound is made in the browser |
+| `F` | Full screen |
 | `M` | Reduced motion: every scene appears finished |
 
-Add `?beat=12` to the address to open a scene directly.
+Add `#12` to the address to open a scene directly.
+
+**Before a talk**: open the file once on the machine you will use, press Right arrow through all scenes, and decide whether you want the sound.
 
 ## Change it
 
 Serve the repository root (`python3 -m http.server 8000`) and open `http://localhost:8000/story/`. No build step is needed while editing.
 
-- `assets.json` lists every data file the deck reads. Numbers on screen come from these files only.
-- `src/beats/` holds the scenes. Each scene is text, speaker notes, a camera position and a `draw` function in a 1000 x 900 space.
-- `src/engine/volume.js` draws the real scan. `src/engine/diagram.js` and `charts.js` draw everything else.
-- `npm run test:story` checks the built file at six screen sizes.
+| Path | What is in it |
+| --- | --- |
+| `assets.json` | Every data file the deck may read. Numbers on screen come from these files only; a missing file is an error |
+| `src/film/script/` | The words, speaker notes and camera positions of every beat, in order |
+| `src/film/sets/` | The eight places: chest, race, archive hall, network, wall, sea, valley, exam |
+| `src/film/march.js` | The shader that draws the scan |
+| `src/film/director.js` | Camera moves, cuts and transitions |
+| `src/proof/` | The diagrams behind the scenes |
 
-After changing a scene, refresh the images shown when WebGL is not available:
+A beat is a title, a caption, notes and a `pose`: plain numbers for the camera, light and objects. The director blends from one pose to the next, so changing a shot means changing a few numbers.
+
+After changing something, refresh the stills used by the overview and by browsers without WebGL 2, then run the checks:
 
 ```bash
-npm run build:story
-node scripts/capture_act_frames.mjs --html story/dist/index.html --out story/fallback --mode fallback --size 1512x982
-npm run build:story
+npm run build:story && npm run stills:story && npm run build:story
+npm run test:story
 ```
+
+The storyboard is in [STORYBOARD.md](STORYBOARD.md).
 
 ## Where the pictures come from
 
-| Script | Output in `presentation/assets/story/` |
+All in `presentation/assets/story/`:
+
+| Script | Output |
 | --- | --- |
-| `scripts/export_story_volume.py` | The scan, its slices, the nodule box, `scan.json` |
+| `scripts/export_story_volume.py` | The scan, its slices, the nodule's box, `scan.json` |
+| `scripts/export_story_film.py` | Baked light and shadow, the close-up block, the landscape slice |
 | `scripts/export_story_nodules.py` | A CT tile for every validation and test nodule |
-| `scripts/export_story_activations.py` | What both networks compute on our nodule |
+| `scripts/export_story_archive.py` | One real slice for each scan of the dataset |
+| `scripts/export_story_activations.py` | Everything both networks compute on our nodule |
 | `scripts/evaluate_joined_system.py` | `joined_val.json`, `joined_test.json` |
+
+Two things in the 3D view are cleaned up for display only, and only there: scanner noise between the vessels, and a loop of bowel plus two motion streaks that are not lung. The networks always saw the untouched scan.
