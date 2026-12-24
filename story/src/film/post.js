@@ -104,7 +104,8 @@ void main() {
   } else if (uKind > 1.5) {
     // Through darkness (2) or through light (3): the cut itself is never seen.
     float gone = 1.0 - abs(uMix * 2.0 - 1.0);
-    c = uMix < 0.5 ? look(uOther, vUv) : look(uColor, vUv);
+    float cut = uKind < 2.5 ? step(0.5, uMix) : smoothstep(0.38, 0.62, uMix); // nothing to hide in the dark
+    c = mix(look(uOther, vUv), look(uColor, vUv), cut);
     if (uKind < 2.5) c *= pow(1.0 - gone, 1.6);
     else c = c * (1.0 + 5.0 * gone * gone) + vec3(1.0, 0.76, 0.46) * pow(gone, 3.0) * 4.5;
   } else {
