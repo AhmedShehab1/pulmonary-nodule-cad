@@ -126,6 +126,17 @@ Every public deck cut must include a credits/disclaimer line or slide citing:
 
 **Amendment 1** (2026-12-24, written after seeing the validation result of seed `0` and before `subset9` was staged or evaluated by the joined system). Seed `0` reaches `70/77` validation nodules on whole scans, while an earlier run with the same settings (notebook 05) printed `77/77`. Single runs of this U-Net therefore vary too much to pick one and hope. Rule 3 is extended: besides seed `0` alone and seed `1` alone, the scout may be **both U-Nets together**, where a voxel's probability is the `mean` or the `max` of the two. The four options are compared on validation with rule 5, the highest `selected_variant` CPM goes to the test, and ties go to the simpler option (one network before two, seed `0` before `1`, `mean` before `max`). Everything else stays as written above.
 
+**Choice made on validation** (2026-12-24, committed before `subset9` was staged for the joined system; `54` scans, `77` nodules, from each option's `joined_val.json`):
+
+| Scout | Nodules reached by the scout | False spots per scan | Nodules found by the system at `<= 4` false alarms per scan | CPM |
+| --- | --- | --- | --- | --- |
+| Seed `0` | `70 / 77` | `179` | `65 / 77` | `0.7124` |
+| Seed `1` | `71 / 77` | `189` | `66 / 77` | `0.7180` |
+| **Both, `mean` (selected)** | **`71 / 77`** | **`130`** | **`66 / 77`** | **`0.7217`** |
+| Both, `max` | `70 / 77` | `296` | `65 / 77` | `0.7032` |
+
+Every option selected the scoring variant `top3_classifiers_flips`. Frozen for the test: scout `mean` of seeds `0` and `1`, U-Net threshold `0.5`, `top3_classifiers_flips`, score threshold `0.7673` (exact value in `joined_val.json`).
+
 ---
 
 ## Beat Tables
