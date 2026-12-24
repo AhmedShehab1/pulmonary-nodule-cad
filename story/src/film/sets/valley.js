@@ -20,6 +20,9 @@ export function levelSpot(level) {
   return { x, y: TOP - depth * STEP_Y, size: SIDE[depth] };
 }
 
+/** The middle of the answer pane: the crop is centred on the nodule. */
+export const ANSWER_SPOT = new THREE.Vector3(REACH + 1.9, TOP, 0);
+
 const BEAM_FRAGMENT = `
 uniform float uWave, uFrom, uTo;
 varying vec2 vUv;
@@ -111,7 +114,7 @@ export function createValley(gpu, { images, json }) {
         return reached(0) * (i === 0 ? 1 : 0.45);
       });
       output.update((object) => {
-        object.position.set(REACH + 1.9, TOP, 0);
+        object.position.copy(ANSWER_SPOT);
         object.scale.setScalar(1.5);
         return reached(10) * 1.6;
       });

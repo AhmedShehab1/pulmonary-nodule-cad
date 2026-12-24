@@ -8,9 +8,10 @@ import { createMarks } from './marks.js';
 import { createLeaves, createLightBox } from './plates.js';
 
 const WORLD_PER_MM = 0.01;
-const MARCH_SCALE = 0.74; // the scan is soft by nature, so it is marched at a lower resolution than the rest
-const BLOCK = 4;
-const MAX_LEAP = 12;
+const MARCH_SCALE = 0.70; // the scan is soft by nature, so it is marched at a lower resolution than the rest
+const BLOCK_BITS = 1; // skip blocks are 2 voxels wide
+const BLOCK = 1 << BLOCK_BITS;
+const MAX_LEAP = 24;
 const CROP_IRC = [32, 48, 48];
 const DEG = Math.PI / 180;
 
@@ -34,7 +35,7 @@ function busyBlocks(data, [, rows, cols], size) {
     const bone = density > 192 && lung < 225;
     if (vessel || bone) {
       const row = Math.floor(i / cols);
-      const at = ((Math.floor(row / rows) >> 2) * size[1] + ((row % rows) >> 2)) * size[2] + ((i % cols) >> 2);
+      const at = ((Math.floor(row / rows) >> BLOCK_BITS) * size[1] + ((row % rows) >> BLOCK_BITS)) * size[2] + ((i % cols) >> BLOCK_BITS);
       maps[0][at] |= Number(vessel);
       maps[1][at] |= Number(bone);
     }
@@ -42,27 +43,32 @@ function busyBlocks(data, [, rows, cols], size) {
   return maps;
 }
 
-/** Chebyshev distance, in blocks, from every block to the nearest busy one (one pass per axis and direction). */
+/**
+ * Distance, in blocks, from every block to the nearest busy one, counting diagonal steps as
+ * one. Two sweeps with the 13 neighbours already visited give the exact answer.
+ */
 function distanceToBusy(busy, [depth, rows, cols]) {
-  const far = Uint8Array.from(busy, (b) => (b ? 0 : 99));
-  const strides = [[rows * cols, depth], [cols, rows], [1, cols]];
-  for (let round = 0; round < MAX_LEAP; round++) {
-    const before = Uint8Array.from(far);
-    let source = before;
-    strides.forEach(([stride, length]) => {
-      const spread = Uint8Array.from(source);
-      for (let i = 0; i < spread.length; i++) {
-        const at = Math.floor(i / stride) % length;
-        if (at > 0) spread[i] = Math.min(spread[i], source[i - stride]);
-        if (at < length - 1) spread[i] = Math.min(spread[i], source[i + stride]);
-      }
-      source = spread;
-    });
-    for (let i = 0; i < far.length; i++) {
-      far[i] = Math.min(before[i], source[i] + 1);
-    }
+  // One block of padding on every side keeps the sweeps free of edge cases.
+  const [w, h] = [cols + 2, rows + 2];
+  const far = new Uint8Array(w * h * (depth + 2)).fill(MAX_LEAP);
+  const inside = [];
+  for (let i = 0; i < busy.length; i++) {
+    const row = Math.floor(i / cols);
+    const at = ((Math.floor(row / rows) + 1) * h + (row % rows) + 1) * w + (i % cols) + 1;
+    inside.push(at);
+    far[at] = busy[i] ? 0 : MAX_LEAP;
   }
-  return Uint8Array.from(far, (d) => Math.min(d, MAX_LEAP));
+  const before = [-1, 0, 1].flatMap((k) => [-1, 0, 1].flatMap((r) => [-1, 0, 1].map((c) => (k * h + r) * w + c))).filter((step) => step < 0);
+  const relax = (at, direction) => {
+    let best = far[at];
+    before.forEach((step) => { best = Math.min(best, far[at + step * direction] + 1); });
+    far[at] = best;
+  };
+  inside.forEach((at) => relax(at, 1));
+  for (let i = inside.length - 1; i >= 0; i--) {
+    relax(inside[i], -1);
+  }
+  return inside.map((at) => far[at]);
 }
 
 /** For each block, how many blocks a ray may jump before it could meet a vessel (red) or bone (green). */
@@ -121,7 +127,7 @@ function createMarchPass(gpu, { images, json }, space) {
     uHoleH: new THREE.Vector3(CROP_IRC[2] * scan.spacing_xyz_mm[0], CROP_IRC[0] * scan.spacing_xyz_mm[2], CROP_IRC[1] * scan.spacing_xyz_mm[1])
       .multiplyScalar(WORLD_PER_MM / 2),
     uCubeC: new THREE.Vector3(), uCubeTurn: new THREE.Matrix3(), uLineColor: [0.16, 0.72, 1.0],
-    uRest: 1, uHole: 0, uCube: 0, uCubeFill: 0, uNodule: 0, uLampCount: 0, uBall: 0, uBallC: space.fromMm(scan.nodule.annotation_xyz_mm),
+    uRest: 1, uScene: 0, uHole: 0, uCube: 0, uCubeFill: 0, uNodule: 0, uLampCount: 0, uBall: 0, uBallC: space.fromMm(scan.nodule.annotation_xyz_mm),
     uNoduleR: scan.nodule.diameter_mm * WORLD_PER_MM / 2,
     ...Object.fromEntries(Object.entries(skyUniforms()).map(([key, { value }]) => [key, value])),
   });
@@ -287,10 +293,14 @@ export function createChest(gpu, assets) {
     setCube(p);
     box.update(p, time.beat);
     land.update(p, view.eye);
-    renderer.setRenderTarget(targets.mesh);
-    renderer.setClearColor(0x000000, 1);
-    renderer.clear();
-    renderer.render(solid, camera);
+    const anySolid = box.group.visible || land.mesh.visible;
+    if (anySolid) {
+      renderer.setRenderTarget(targets.mesh);
+      renderer.setClearColor(0x000000, 1);
+      renderer.clear();
+      renderer.render(solid, camera);
+    }
+    march.u.uScene.value = Number(anySolid);
     setMarch(p);
     march.render(targets.march);
     [copy.u.uColor.value] = targets.march.textures;

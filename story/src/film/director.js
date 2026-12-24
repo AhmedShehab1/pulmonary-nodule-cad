@@ -8,7 +8,7 @@ export const GRADE = Object.freeze({
 });
 const REST = 60; // seconds after which every scene has settled
 const MIN_SCALE = 0.55;
-const MAX_PIXELS = 3.1e6;
+const MAX_PIXELS = 2.7e6;
 const KINDS = { cross: 0, push: 1, black: 2, light: 3 };
 
 /** Lowers the resolution when frames stay slow, so weaker machines still move smoothly. */

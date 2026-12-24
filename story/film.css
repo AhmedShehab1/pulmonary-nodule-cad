@@ -233,6 +233,12 @@ body.idle {
   color: var(--cyan);
 }
 
+.tag.above {
+  margin-top: -5.4vh;
+  transform-origin: 0 0;
+  text-indent: -2.4em;
+}
+
 .tag.big {
   font-size: clamp(16px, min(2vw, 3.4vh), 44px);
   font-variant-numeric: tabular-nums;

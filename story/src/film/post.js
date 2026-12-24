@@ -39,7 +39,7 @@ void main() {
   float d = texture(uDepth, vUv).r;
   float own = clamp(abs(d - uFocus) / max(d, 0.02) * uAperture, 0.0, uMax);
   vec4 soft = texture(uSoft, vUv);
-  o = vec4(mix(texture(uColor, vUv).rgb, soft.rgb, smoothstep(0.35, 1.6, max(own, soft.a * 0.8))), 1.0);
+  o = vec4(mix(texture(uColor, vUv).rgb, soft.rgb, smoothstep(0.35, 1.6, own)), 1.0);
 }
 `;
 

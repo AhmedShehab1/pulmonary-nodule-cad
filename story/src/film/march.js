@@ -23,6 +23,7 @@ uniform vec3 uKey, uKeyDir, uAbove, uBelow, uRim, uDeep, uPale, uHazeColor;
 uniform vec3 uSheetAt, uSheetOn, uSheetColor;
 uniform vec4 uLamp[${LAMPS}];
 uniform vec3 uLampColor, uHoleC, uHoleH, uCubeC, uLineColor;
+uniform float uScene; // 1 when ordinary geometry was drawn behind the scan
 uniform float uHole, uCube, uCubeFill, uNodule, uNoduleR, uRest;
 uniform int uLampCount;
 uniform vec3 uBallC;
@@ -150,11 +151,11 @@ void solidPass(vec3 ro, vec3 rd, vec2 span, bool cube, inout Ray ray) {
 
 /** The air of the lung: a few samples in front of whatever solid was hit. */
 void hazePass(vec3 ro, vec3 rd, vec2 span, bool cube, inout Ray ray) {
-  float end = min(span.y, ray.hit), dt = (end - span.x) / 22.0;
+  float end = min(span.y, ray.hit), dt = (end - span.x) / 15.0;
   if (dt <= 0.0) return;
   float t = span.x + dt * hash1(gl_FragCoord.yx + uSeed), clear = 1.0;
   vec3 air = vec3(0.0);
-  for (int i = 0; i < 22; i++) {
+  for (int i = 0; i < 15; i++) {
     vec3 p = ro + rd * t;
     float lung = tissue(p).g;
     if (lung > 0.01) {
@@ -225,10 +226,9 @@ void main() {
   vec2 ndc = vUv * 2.0 - 1.0 - uShift;
   vec3 local = normalize(vec3(ndc * uLens, 1.0));
   vec3 rd = uBasis * local;
-  float z = texture(uSceneDepth, vUv).r;
+  float z = uScene > 0.5 ? texture(uSceneDepth, vUv).r : 1.0;
   float far = z >= 1.0 ? 60.0 : uClip.x * uClip.y / (uClip.y - z * (uClip.y - uClip.x)) / local.z;
-  vec4 scene = texture(uSceneColor, vUv);
-  vec3 back = scene.rgb;
+  vec3 back = uScene > 0.5 ? texture(uSceneColor, vUv).rgb : vec3(0.0);
   if (z >= 1.0) {
     vec3 night = uHazeColor * uNightGlow * (0.55 + 0.45 * rd.y) * exp(-2.2 * dot(ndc * vec2(0.8, 1.0), ndc * vec2(0.8, 1.0)) * 0.35);
     back += uDay > 0.002 ? mix(night, sky(rd), uDay) : night;

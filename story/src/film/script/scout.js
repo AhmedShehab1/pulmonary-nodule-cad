@@ -1,5 +1,5 @@
 import { drift, ramp } from '../blend.js';
-import { levelSpot } from '../sets/valley.js';
+import { ANSWER_SPOT, levelSpot } from '../sets/valley.js';
 
 const count = (n) => Math.round(n).toLocaleString('en-US');
 const LUNGS = { vessels: 1, haze: 1, glow: 0.16, ambient: 0.55, key: 1.25, fly: 1 };
@@ -94,7 +94,7 @@ function valleyScene({ json }) {
         at: 'bottom', move: 0.01, sound: 'corridor', proof: ['scout'],
         pose: (t) => {
           const p = ramp(t, 1, 8);
-          return { wave: Math.min(5.2, Math.max(0, t - 1) * 0.68), tx: start.x - 1.4 + (floor.x - start.x + 1.4) * p, ty: start.y - 0.2 + (floor.y - start.y + 0.2) * p, dist: 5.4 - 1.2 * p, yaw: 0.62 - 0.30 * p, pitch: 0.16, fov: 40, py: 0.08 };
+          return { wave: Math.min(5.2, Math.max(0, t - 1) * 0.68), tx: start.x - 0.5 + (floor.x - start.x - 0.4) * p, ty: start.y - 0.75 + (floor.y - start.y + 1.35) * p, dist: 7.6 - 1.4 * p, yaw: 0.40 - 0.16 * p, pitch: 0.12, fov: 40, py: 0.14 };
         },
         notes: 'These panes are the real activations of our trained network on our nodule\'s slice. It takes seven neighbouring slices in. Every step down halves the picture and doubles the number of filters: it loses the exact position but gains an idea of what it is looking at.',
       },
@@ -103,6 +103,7 @@ function valleyScene({ json }) {
         at: 'bottom', move: 7, sound: 'warm', proof: ['scout', 'overlap'],
         pose: (t) => ({ wave: Math.min(11, 5.2 + Math.max(0, t - 0.4) * 0.85), tx: end.x - 1.3, ty: end.y - 0.75, dist: 8.2, yaw: -0.42 + drift(t, 0.006), pitch: 0.10, fov: 40, py: 0.12, px: 0.1 }),
         timing: { wave: [0, 0.2] },
+        tags: (t) => [{ world: ANSWER_SPOT, text: 'our nodule', kind: 'cyan above', alpha: ramp(t, 7.4, 0.8) }],
         leave: { pose: { tx: end.x + 1.9, ty: end.y, dist: 1.2, yaw: 0, px: 0, py: 0 } },
         notes: `At the far end is its answer for this slice: one small bright spot. It was trained for ${run.config.epochs} passes on ${count(run.train_samples)} patches, one third with a nodule and two thirds at random places. Press D twice to see how well it matches the balls.`,
       },

@@ -184,9 +184,9 @@ export function createLightBox({ image, scan, films, sliceHeight, width }) {
   }
 
   function update(p, t) {
-    const on = p.film > 0.003;
-    box.group.visible = on;
+    box.group.visible = p.film > 0.003;
     plates.mesh.visible = p.plate > 0.003;
+    group.visible = box.group.visible || plates.mesh.visible;
     box.power.value = p.film * (p.flicker > 0.5 ? flicker(t) : flicker(9 + t)) * 1.7;
     const tube = p.fly > 0.02 ? 1 : box.power.value / 1.7;
     plates.uniforms.uGain.value = 1.9 * tube;

@@ -52,6 +52,7 @@ export function createTarget({ count = 1, depth = false } = {}) {
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
     depthBuffer: depth,
+    samples: depth ? 4 : 0, // smooth edges wherever real geometry is drawn
     generateMipmaps: false,
   });
   if (depth) {
