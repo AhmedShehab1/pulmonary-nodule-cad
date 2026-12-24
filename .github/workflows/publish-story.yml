@@ -22,6 +22,6 @@ jobs:
       - run: npm run build:story
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: story/dist
+          path: story/dist/site
       - id: deploy
         uses: actions/deploy-pages@v4

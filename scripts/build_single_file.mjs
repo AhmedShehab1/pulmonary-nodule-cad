@@ -3,16 +3,19 @@
  * Builds a completely self-contained offline single-file HTML presentation
  * (bundled JS including Three.js + addons, inlined CSS, embedded base64 woff2
  * fonts, compressed WebP/JPEG fallback beat images, zero CDN requests) that
- * opens directly via `file://`.
+ * opens directly via `file://`. With `--site` it also writes the same page for the web, as a small
+ * first file with the fonts and the film beside it.
  *
  * Usage:
- *   node scripts/build_single_file [--act act-1-data-refinery] [--out act-1-data-refinery/dist/act-1.html]
+ *   node scripts/build_single_file [--act act-1-data-refinery] [--out act-1-data-refinery/dist/act-1.html] [--site folder]
  */
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import * as esbuild from 'esbuild';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,6 +28,7 @@ const KEPT_UNICODE_SUBSETS = new Set(['latin', 'latin-ext', 'greek']);
 const WEBP_QUALITY = '82';
 const MAX_SINGLE_FILE_BYTES = 8_000_000;
 const MAX_STORY_BYTES = 14_000_000; // the film carries a whole CT scan
+const SITE_PICTURES = ['preview.jpg', 'icon.png'];
 const RAW_VOLUME_FILE_PATTERN = /\.(mhd|raw|zraw)$/i;
 const DICOM_UID_PATTERN = /1\.3\.6\.1\.4\.1\.\d+/;
 const IMAGE_MIME_BY_EXT = Object.freeze({
@@ -37,20 +41,13 @@ function resolveActNumber(actDir) {
   return match ? match[1] : null;
 }
 
-function parseArgs(argv) {
-  let actDir = DEFAULT_ACT_DIR;
-  let outFile = null;
-  for (let index = 0; index < argv.length; index++) {
-    const arg = argv[index];
-    if (arg === '--act' && argv[index + 1]) {
-      actDir = argv[++index];
-    } else if (arg === '--out' && argv[index + 1]) {
-      outFile = argv[++index];
-    }
-  }
-  const actNum = resolveActNumber(actDir);
-  const resolvedOut = outFile || (actNum ? `${actDir}/dist/act-${actNum}.html` : DEFAULT_OUT_FILE);
-  return { actDir, outFile: resolvedOut };
+function readOptions() {
+  const { values } = parseArgs({
+    options: { act: { type: 'string', default: DEFAULT_ACT_DIR }, out: { type: 'string' }, site: { type: 'string' } },
+  });
+  const actNum = resolveActNumber(values.act);
+  const outFile = values.out || (actNum ? `${values.act}/dist/act-${actNum}.html` : DEFAULT_OUT_FILE);
+  return { actDir: values.act, outFile, siteDir: values.site };
 }
 
 function createThreeAddonsPlugin(repoRoot) {
@@ -398,32 +395,55 @@ function escapeInlineTag(text, tagName) {
   return text.replace(pattern, `<\\/${tagName}`);
 }
 
-function assembleSingleFileHtml({
-  templateHtml,
-  embeddedFontsCss,
-  appCss,
-  fallbackSnippet,
-  storyAssetsSnippet,
-  bundledJs,
-}) {
-  let html = templateHtml;
-  html = html.replace(/<link\s+[^>]*fonts\.googleapis\.com[^>]*>\s*/gi, '');
-  html = html.replace(/<link\s+[^>]*rel=["']stylesheet["'][^>]*>\s*/gi, '');
-  html = html.replace(/<script\s+type=["']importmap["'][^>]*>[\s\S]*?<\/script>\s*/gi, '');
-  html = html.replace(/<script\s+type=["']module["'][^>]*src=["'][^"']+["'][^>]*><\/script>\s*/gi, '');
+/** Drops the links that only work in the repository and puts `styles` and `script` in their place. */
+function fillTemplate(templateHtml, { styles, script }) {
+  return templateHtml
+    .replace(/<link\s+[^>]*fonts\.googleapis\.com[^>]*>\s*/gi, '')
+    .replace(/<link\s+[^>]*rel=["']stylesheet["'][^>]*>\s*/gi, '')
+    .replace(/<script\s+type=["']importmap["'][^>]*>[\s\S]*?<\/script>\s*/gi, '')
+    .replace(/<script\s+type=["']module["'][^>]*src=["'][^"']+["'][^>]*><\/script>\s*/gi, '')
+    .replace('</head>', () => `  ${styles}\n</head>`)
+    .replace('</body>', () => `  ${script}\n</body>`);
+}
 
-  const combinedCss = escapeInlineTag(`${embeddedFontsCss}\n${appCss}`, 'style');
-  const preamble = [fallbackSnippet, storyAssetsSnippet].filter(Boolean).join('\n');
-  const combinedJs = preamble ? `${preamble}\n${bundledJs}` : bundledJs;
-  const safeJs = escapeInlineTag(combinedJs, 'script');
+function assembleSingleFileHtml({ templateHtml, fontsCss, appCss, filmJs }, actAbsDir) {
+  const html = fillTemplate(templateHtml, {
+    styles: `<style>\n${escapeInlineTag(`${fontsCss}\n${appCss}`, 'style')}\n  </style>`,
+    script: `<script>\n${escapeInlineTag(filmJs, 'script')}\n  </script>`,
+  });
+  return html.replace(/(<link rel="icon" href=")([^"]+)/, (_, start, file) => start + encodeImageDataUri(path.join(actAbsDir, file)));
+}
 
-  html = html.replace('</head>', () => `  <style>\n${combinedCss}\n  </style>\n</head>`);
-  html = html.replace('</body>', () => `  <script>\n${safeJs}\n  </script>\n</body>`);
-  return html;
+/** The address changes with the content, so a new page never gets an old film from the browser's cache. */
+function versioned(name, text) {
+  return `./${name}?${createHash('sha256').update(text).digest('hex').slice(0, 10)}`;
+}
+
+/**
+ * The page for the web. LinkedIn refuses pages above 3 MB and WhatsApp wants the whole head in the
+ * first 300 KB, so fonts and film get files of their own. They come last: the loading screen is
+ * then there at once, also on a slow connection.
+ */
+function assembleSite({ templateHtml, fontsCss, appCss, filmJs }) {
+  const html = fillTemplate(templateHtml, {
+    styles: `<style>\n${escapeInlineTag(appCss, 'style')}\n  </style>`,
+    script: `<link rel="stylesheet" href="${versioned('fonts.css', fontsCss)}">\n  <script src="${versioned('film.js', filmJs)}"></script>`,
+  });
+  return { 'index.html': html, 'fonts.css': fontsCss, 'film.js': filmJs };
+}
+
+function writeSite(siteAbsDir, files, actAbsDir) {
+  fs.mkdirSync(siteAbsDir, { recursive: true });
+  Object.entries(files).forEach(([name, text]) => {
+    assertNoSeriesUidLeak(text, REPO_ROOT);
+    fs.writeFileSync(path.join(siteAbsDir, name), text, 'utf8');
+  });
+  SITE_PICTURES.forEach((name) => fs.copyFileSync(path.join(actAbsDir, name), path.join(siteAbsDir, name)));
+  console.log(`Built ${path.relative(REPO_ROOT, siteAbsDir)} for the web (first file ${(Buffer.byteLength(files['index.html']) / 1024).toFixed(1)} KiB)`);
 }
 
 async function main() {
-  const { actDir, outFile } = parseArgs(process.argv.slice(2));
+  const { actDir, outFile, siteDir } = readOptions();
   const actAbsDir = path.resolve(REPO_ROOT, actDir);
   const outAbsFile = path.resolve(REPO_ROOT, outFile);
   const indexHtmlPath = path.join(actAbsDir, 'index.html');
@@ -439,14 +459,13 @@ async function main() {
     fetchEmbeddedFontsCss(readFontsUrl(templateHtml)),
   ]);
 
-  const singleFileHtml = assembleSingleFileHtml({
+  const parts = {
     templateHtml,
-    embeddedFontsCss: embeddedFonts.css,
+    fontsCss: embeddedFonts.css,
     appCss,
-    fallbackSnippet: embeddedFallbacks.scriptSnippet,
-    storyAssetsSnippet: embeddedStoryAssets.scriptSnippet,
-    bundledJs,
-  });
+    filmJs: [embeddedFallbacks.scriptSnippet, embeddedStoryAssets.scriptSnippet, bundledJs].filter(Boolean).join('\n'),
+  };
+  const singleFileHtml = assembleSingleFileHtml(parts, actAbsDir);
 
   assertNoSeriesUidLeak(singleFileHtml, REPO_ROOT);
 
@@ -467,6 +486,9 @@ async function main() {
       `${embeddedFonts.faceCount} woff2 faces; ${embeddedFallbacks.count} embedded ${embeddedFallbacks.format} fallbacks = +${fallbackKb} KiB; ` +
       `${embeddedStoryAssets.count} embedded story assets = +${storyKb} KiB)`,
   );
+  if (siteDir) {
+    writeSite(path.resolve(REPO_ROOT, siteDir), assembleSite(parts), actAbsDir);
+  }
 }
 
 main().catch((error) => {

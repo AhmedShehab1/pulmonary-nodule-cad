@@ -35,6 +35,14 @@ Add `#12` to the address to open a scene directly.
 
 **Before a talk**: open the file once on the machine you will use, press Right arrow through all scenes, and decide whether you want the sound.
 
+## On the web
+
+https://ahmedshehab1.github.io/pulmonary-nodule-cad/ shows the same film. It is published by hand: on GitHub, open Actions, **Publish story**, Run workflow.
+
+`npm run build:story` writes this version to `story/dist/site/`: a small first page, with the fonts and the film in files of their own. One large file would get no preview when somebody shares the link, because LinkedIn refuses pages above 3 MB and WhatsApp wants the whole head in the first 300 KB.
+
+Two photographs of the film stand for the page elsewhere, and `npm run stills:story` takes both: `preview.jpg` (scene 1, with larger words) appears next to a shared link, and `icon.png` (the nodule of scene 2 in a bolder ring, brightened) in the browser tab.
+
 ## Change it
 
 Serve the repository root (`python3 -m http.server 8000`) and open `http://localhost:8000/story/`. No build step is needed while editing.
