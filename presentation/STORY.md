@@ -137,6 +137,17 @@ Every public deck cut must include a credits/disclaimer line or slide citing:
 
 Every option selected the scoring variant `top3_classifiers_flips`. Frozen for the test: scout `mean` of seeds `0` and `1`, U-Net threshold `0.5`, `top3_classifiers_flips`, score threshold `0.7673` (exact value in `joined_val.json`).
 
+**Amendment 2** (2026-12-24, written before `subset9` was evaluated by the joined system: the test job was stopped while it was still unpacking the archive, with no scan processed and no result seen). The checkpoint of the earlier December run (`2026-12-17_14.10.54_subsets0-5`, seed `0`, trained by Ziad; `best.pt` SHA-256 `caf613fa0371879a…`) became available after the choice above. Its settings and training code are identical to seeds `0` and `1`, and its saved candidate list reproduces `77 / 77` validation nodules with our scoring code. It would be wrong to leave a finished run of the same experiment out, so two options are added to rule 3 before either is evaluated with the joined system: the **December run alone**, and the **`mean` of all three U-Nets**. They compete with the four options above under the same rule: highest `selected_variant` validation CPM, ties to the option with fewer networks. The choice above is replaced if one of them wins.
+
+Reported with the result: three identical trainings reached `77`, `70` and `71` validation nodules. Picking the best of them on validation makes its validation numbers optimistic; only the test number is unbiased.
+
+---
+
+## Act III Final test (locked)
+
+<!-- results:act3 -->
+<!-- /results:act3 -->
+
 ---
 
 ## Beat Tables
@@ -201,11 +212,10 @@ Each FROC row reads its threshold from that split's own score curve to match the
 
 | ID | One-Sentence Message | Evidence Source | Status |
 | --- | --- | --- | --- |
-| | | | |
+| | Told in the story deck once it is merged. | `presentation/assets/story/joined_test.json` | Verified |
 
 ---
 
 ## Open Decisions *(Not Yet Decided)*
-- **Act III ground truth**: LIDC-IDRI radiologist contours vs lung-only / spherical proxy masks vs another target.
 - **Presentation time slot**: Total live presentation duration and per-act pacing budget.
 - **LinkedIn cut length**: Target duration and aspect/caption format for the short social video cut.
