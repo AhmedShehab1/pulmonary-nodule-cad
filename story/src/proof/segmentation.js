@@ -1,6 +1,7 @@
 import { AMBER, CYAN, GREY, INK, count, mix, ramp } from './diagram.js';
 import { drawAxes, drawSeries, drawWall, percent } from './charts.js';
 import { createOutline } from './outline.js';
+import { judgeInWords } from '../judges.js';
 
 function ballBeat({ json, images }) {
   const { scan } = json;
@@ -53,12 +54,13 @@ function unetBeat({ json, images }) {
   const { unet } = json.activations;
   const nodes = unetLayout(unet.level_shapes);
   const run = json.unetRun;
+  const { members } = json.joinedVal.checkpoints.unet;
   return {
     id: 'scout',
     shortTitle: 'The scout: a U-Net',
     headline: 'The scout: a&nbsp;U-Net',
     subtitle: 'It reads seven neighbouring slices and paints the middle one. Going <b>down</b>, it shrinks the image and learns what a nodule looks like. Going <b>up</b>, it brings the detail back and says exactly where.',
-    metric: `${count(unet.params)} adjustable weights, trained for ${run.config.epochs} passes on ${count(run.train_samples)} image patches.`,
+    metric: `${count(unet.params)} adjustable weights, trained for ${run.config.epochs} passes on ${count(run.train_samples)} image patches.${members ? ` We trained ${members.length} of them with the same settings and average their answers.` : ''}`,
     notes: 'These are real activations for our nodule, one channel per level. The dashed links are the skip connections: they carry sharp positions across, which the shrunken image has lost. Training uses Dice loss, which rewards overlap and is not fooled by the enormous amount of background. One patch in three contains a nodule, the others are random places, so the network also learns what is not a nodule.',
     draw(d, t) {
       d.text('7 slices in', 30, 28, { size: 22, weight: 500 });
@@ -158,7 +160,7 @@ function curveBeat({ json }) {
     subtitle: `Here is the whole system at every strictness level. The solid line is the test, the dashed line is what we saw on validation. At our setting they differ by <b>${(gap * 100).toFixed(0)} percentage points</b>.`,
     metric: `Averaged over the seven levels, the score is ${test.cpm.toFixed(2)} on the test and ${val.cpm.toFixed(2)} on validation.`,
     footnote: 'Our own scoring code, without LUNA16\'s list of excluded findings. Not a leaderboard result.',
-    notes: `The average is called CPM and is the LUNA16 summary score. The way of combining classifier scores (${name.replaceAll('_', ' ')}) and the threshold were picked on validation, so the dashed line is slightly flattering by construction. The solid line is the one to believe. Do not compare it directly with the ${json.evalTest.at_chosen_threshold.nodules.found} of ${json.evalTest.at_chosen_threshold.nodules.total} from the judge alone: that result starts from a ready-made list and uses a stricter matching rule.`,
+    notes: `The average is called CPM and is the LUNA16 summary score. The way of scoring (${judgeInWords(json.joinedVal)}) and the threshold were picked on validation, so the dashed line is slightly flattering by construction. The solid line is the one to believe. Do not compare it directly with the ${json.evalTest.at_chosen_threshold.nodules.found} of ${json.evalTest.at_chosen_threshold.nodules.total} from the judge alone: that result starts from a ready-made list and uses a stricter matching rule.`,
     draw(d, t) {
       const { toX, toY } = drawAxes(d, {
         box: { x: 100, y: 80, w: 780, h: 640 },

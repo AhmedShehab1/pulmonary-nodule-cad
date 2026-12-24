@@ -137,16 +137,17 @@ function augmentBeat({ json, images }) {
   const run = json.evalVal;
   const at = run.at_chosen_threshold.nodules;
   const before = json.evalBalanced.at_chosen_threshold.nodules;
-  const { config } = json.summaryBest;
+  const { config, epochs } = json.summaryBest;
+  const last = epochs[epochs.length - 1];
   const foundIn = (key) => json[key].at_chosen_threshold.nodules.found;
   return {
     id: 'augment',
     shortTitle: 'Never the same box twice',
     headline: 'Never show it the same box&nbsp;twice',
     subtitle: `The fix for memorising: every time a box is used, it is flipped, turned, stretched and shifted at random. A nodule is still a nodule upside down. Found nodules rose from ${before.found} to <b>${at.found} of ${at.total}</b>.`,
-    metric: 'We also tried adding random noise. Across two repeat runs it made things slightly worse, so we left it out.',
+    metric: `By the end it recognised ${percent1(last.train.recall)} of the training positives and ${percent1(last.val.recall)} of the new ones, so the gap from before has almost closed.`,
     footnote: `At no more than ${run.threshold_rule.max_fp_per_scan} false alarms per scan`,
-    notes: `The patch on the lower left is our real nodule being transformed the way training does it: flips on all three axes, rotation in the slice plane, up to 20% stretch per axis and up to 10% shift. The final training run lasted ${config.epochs} passes and the best version came from pass ${json.summaryBest.best.epoch}. The noise comparison used two seeds each: ${foundIn('evalNoise1')} and ${foundIn('evalNoise2')} nodules with noise, ${foundIn('evalPlain1')} and ${foundIn('evalPlain2')} without.`,
+    notes: `The patch on the lower left is our real nodule being transformed the way training does it: flips on all three axes, rotation in the slice plane, up to 20% stretch per axis and up to 10% shift. The final training run lasted ${config.epochs} passes and the best version came from pass ${json.summaryBest.best.epoch}. We also tried adding random noise, with two seeds each, and left it out because it made things slightly worse: ${foundIn('evalNoise1')} and ${foundIn('evalNoise2')} nodules with noise, ${foundIn('evalPlain1')} and ${foundIn('evalPlain2')} without.`,
     draw(d, t) {
       drawWall(d, { image: images.nodulesVal, meta: json.nodulesVal, flags: flagsOf(json, run), box: { ...WALL, w: 880 }, columns: 11, t });
       const w = wobble(t, config);

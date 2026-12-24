@@ -17,7 +17,7 @@ npm run build:story
 open story/dist/index.html
 ```
 
-The built file is self-contained: no server and no internet needed. Use Chrome in full screen (`F`, or `Ctrl` `Cmd` `F`). The first seconds prepare all scenes, so nothing stutters later.
+The built file is self-contained: no server and no internet needed. Chrome in full screen (`F`, or `Ctrl` `Cmd` `F`) is the safest choice for a talk. It was also checked in Firefox and WebKit, the engine of Safari, and on a phone-sized screen. The first seconds prepare all scenes, so nothing stutters later. On a slow computer the picture gets less sharp instead of jerky; a projector that only shows 30 frames per second keeps the full sharpness.
 
 | Key | What it does |
 | --- | --- |

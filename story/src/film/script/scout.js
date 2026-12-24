@@ -1,10 +1,22 @@
 import { drift, ramp } from '../blend.js';
+import { judgeInWords } from '../../judges.js';
 import { ANSWER_SPOT, levelSpot } from '../sets/valley.js';
 
 const count = (n) => Math.round(n).toLocaleString('en-US');
 const LUNGS = { vessels: 1, haze: 1, glow: 0.16, ambient: 0.55, key: 1.25, fly: 1 };
 const TOP = 1.5;
 const BOTTOM = -1.45;
+
+/** What three equal trainings of the scout showed, and what we made of them. */
+export function scoutStory({ joinedVal, scoutDecember, scoutSeed0, scoutSeed1 }) {
+  const runs = [scoutDecember, scoutSeed0, scoutSeed1].map((report) => report.unet_only);
+  const [first, second, third] = runs.map((run) => run.nodules.found);
+  const trained = `We trained it three times with exactly the same settings, and the runs reached ${first}, ${second} and ${third} of the ${runs[0].nodules.total} validation nodules. Luck matters that much.`;
+  const usual = runs.reduce((sum, run) => sum + run.fp_per_scan, 0) / runs.length;
+  return joinedVal.checkpoints.unet.members
+    ? `${trained} So all three vote: we average their answers, which leaves ${joinedVal.unet_only.fp_per_scan.toFixed(0)} false spots per validation scan instead of about ${usual.toFixed(0)}.`
+    : `${trained} We kept the best one, by a rule written down before the test. That flatters its validation numbers a little, so only the test counts.`;
+}
 
 /** The scout's spots in our patient, and what the judge keeps. */
 export function patientNumbers({ joinedTest }) {
@@ -99,13 +111,13 @@ function valleyScene({ json }) {
         notes: 'These panes are the real activations of our trained network on our nodule\'s slice. It takes seven neighbouring slices in. Every step down halves the picture and doubles the number of filters: it loses the exact position but gains an idea of what it is looking at.',
       },
       {
-        title: 'Up, to remember where.', caption: 'The beams carry the sharp details across, so it can point at the exact spot.',
+        title: 'Up, to remember where.', caption: `The beams carry the sharp details across, so it can point at the exact spot.${json.joinedVal.checkpoints.unet.members ? ' Three of these networks vote.' : ''}`,
         at: 'bottom', move: 7, sound: 'warm', proof: ['scout', 'overlap'],
         pose: (t) => ({ wave: Math.min(11, 5.2 + Math.max(0, t - 0.4) * 0.85), tx: end.x - 1.3, ty: end.y - 0.75, dist: 8.2, yaw: -0.42 + drift(t, 0.006), pitch: 0.10, fov: 40, py: 0.12, px: 0.1 }),
         timing: { wave: [0, 0.2] },
         tags: (t) => [{ world: ANSWER_SPOT, text: 'our nodule', kind: 'cyan above', alpha: ramp(t, 7.4, 0.8) }],
         leave: { pose: { tx: end.x + 1.9, ty: end.y, dist: 1.2, yaw: 0, px: 0, py: 0 } },
-        notes: `At the far end is its answer for this slice: one small bright spot. It was trained for ${run.config.epochs} passes on ${count(run.train_samples)} patches, one third with a nodule and two thirds at random places. Press D twice to see how well it matches the balls.`,
+        notes: `At the far end is its answer for this slice: one small bright spot. It was trained for ${run.config.epochs} passes on ${count(run.train_samples)} patches, one third with a nodule and two thirds at random places. ${scoutStory(json)} Press D twice to see how well it matches the balls.`,
       },
     ],
   };
@@ -148,7 +160,7 @@ function clearScene({ json }) {
         pose: (t) => ({ ...LUNGS, spots: 1, sweep: BOTTOM - 1, drop: ramp(t, 1.2, 5), ring: ramp(t, 6.2, 1.2), dist: 4.4, yaw: 0.75 + drift(t, 0.03), pitch: 0.12, px: 0.25 }),
         timing: { drop: [0, 0], ring: [0, 0], sweep: [0, 0.2] },
         tags: (t) => [{ x: 0.05, y: 0.9, text: `<b>${left(t)}</b> spots left`, kind: 'tally light over', alpha: ramp(t, 0.4, 0.6) }],
-        notes: 'Spots disappear in the order of their score, the least convincing first. Amber rings are annotated nodules. The only input was the raw scan.',
+        notes: `Spots disappear in the order of their score, the least convincing first. Amber rings are annotated nodules. The only input was the raw scan. The judge here is ${judgeInWords(json.joinedVal)}. That worked best on validation, out of four ways we had written down.`,
       },
     ],
   };

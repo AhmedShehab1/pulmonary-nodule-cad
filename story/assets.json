@@ -20,7 +20,10 @@
     "evalPlain1": "presentation/assets/act-2/runs/2026-12-12_15.02.18_balanced_aug_nonoise_s1/eval_val.json",
     "evalPlain2": "presentation/assets/act-2/runs/2026-12-12_15.48.35_balanced_aug_nonoise_s2/eval_val.json",
     "film": "presentation/assets/story/film/film.json",
-    "archive": "presentation/assets/story/film/archive.json"
+    "archive": "presentation/assets/story/film/archive.json",
+    "scoutDecember": "presentation/assets/story/scouts/december_val.json",
+    "scoutSeed0": "presentation/assets/story/scouts/seed0_val.json",
+    "scoutSeed1": "presentation/assets/story/scouts/seed1_val.json"
   },
   "images": {
     "volumeHu": "presentation/assets/story/volume_hu.webp",

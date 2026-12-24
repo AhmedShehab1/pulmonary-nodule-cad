@@ -25,7 +25,7 @@ export function huntScenes({ json }, { hero, sheetPoint }) {
           at: 'left', move: 3.2, sound: 'pass', proof: ['find'],
           pose: (t) => ({ film: 1, plate: 1, dist: 1.25 - drift(t, 0.004), fov: 32, tx: spot.x, ty: spot.y, tz: 0, px: 0.22 }),
           tags: (t) => [{ world: spot, text: '', kind: 'ring', alpha: ramp(t, 3, 0.6) }, { world: spot, text: width, kind: 'note', alpha: ramp(t, 3.5, 0.6) }],
-          notes: 'Let them see how small and faint it is. It is easy to mistake for a vessel seen end-on. This nodule is our main character: the same one comes back in every chapter. We chose it by a rule fixed in advance, the validation nodule closest to the median size.',
+          notes: 'Let them see how small and faint it is. It is easy to mistake for a vessel seen end-on. This nodule is our main character: the same one comes back in every chapter. We did not pick it by hand. A rule written before we saw any prediction chose it: from a fixed sample of scans, the nodule closest to the median size. Its scan belongs to the locked test set, so no network ever learned from it.',
         },
         {
           title: 'Stack them, and you get a person.', caption: '', at: 'left', move: 5.5, sound: 'lift', wait: 1.2,

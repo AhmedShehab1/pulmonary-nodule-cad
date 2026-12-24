@@ -92,6 +92,12 @@ function networkScene({ json }) {
   };
 }
 
+/** Share of positive suspects a run recognised in its last pass: training data, then new data. */
+function finalRecall({ epochs }) {
+  const { train, val } = epochs[epochs.length - 1];
+  return [train, val].map(({ recall }) => `${(recall * 100).toFixed(1)}%`);
+}
+
 /** Scene 11: the wall of validation nodules, from nothing found to the final model. */
 function wallScene({ json }) {
   const { evalTrap, evalBalanced, evalVal, summaryBest } = json;
@@ -100,6 +106,7 @@ function wallScene({ json }) {
   const balanced = evalBalanced.at_chosen_threshold.nodules;
   const best = evalVal.at_chosen_threshold.nodules;
   const limit = evalVal.threshold_rule.max_fp_per_scan;
+  const [before, after] = [json.curveBalanced, summaryBest].map(finalRecall);
   const view = { dist: 8.6, ty: 2.45, fov: 36, px: 0.36, yaw: -0.30 };
   return {
     id: 'wall', set: 'wall', name: 'The accuracy trap', enter: { kind: 'light', length: 2.0 },
@@ -129,7 +136,7 @@ function wallScene({ json }) {
         pose: (t) => ({ ...view, result: 2, flip: 1, yaw: -0.16 + drift(t, 0.008), dist: 8.5 }),
         timing: { result: [0.4, 4.2], flip: [0, 0.01] },
         leave: { pose: { power: 3.2, dist: 5.4, px: 0.1 } },
-        notes: `The films turn because that is what we did to the training boxes: every time a box is used, it is flipped, rotated, stretched and shifted at random. We also tried adding noise. In two repeated runs it made things slightly worse, so we left it out.`,
+        notes: `The films turn because that is what we did to the training boxes: every time a box is used, it is flipped, rotated, stretched and shifted at random. It worked: without this, the network recognised ${before[0]} of the positive suspects it had trained on but only ${before[1]} of new ones. With it, ${after[0]} and ${after[1]}. We also tried adding noise. In two repeated runs it made things slightly worse, so we left it out.`,
       },
     ],
   };

@@ -33,14 +33,14 @@
     "maps": 6,
     "params": 222220
   },
-  "created_utc": "2026-12-24T06:52:37.442136+00:00",
+  "created_utc": "2026-12-24T07:25:45.320122+00:00",
   "git": {
-    "commit": "49755f4b5fb6ad83df44cd9dfc222669cde9f537",
+    "commit": "15899b66f301dfc738b5c0c64d007e515aa47a82",
     "dirty": true
   },
   "unet": {
-    "epoch": 60,
-    "sha256": "15f8c6aafc1a9859e352f1fc5ab77774675a11d8a875d53d4e07b5ec796d48cb",
+    "epoch": 78,
+    "sha256": "caf613fa0371879a10a7b652b6cc75ff6eb011d417d77dd6708e4c846fbf8f5e",
     "level_shapes": [
       [
         16,
