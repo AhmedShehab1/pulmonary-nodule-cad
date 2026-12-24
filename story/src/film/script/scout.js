@@ -6,6 +6,7 @@ const count = (n) => Math.round(n).toLocaleString('en-US');
 const LUNGS = { vessels: 1, haze: 1, glow: 0.16, ambient: 0.55, key: 1.25, fly: 1 };
 const TOP = 1.5; // the light sheet passes the whole scan, from just above the first slice
 const BOTTOM = -1.5; // to just below the last one
+const sheetAt = (y) => Math.max(y, -1.48); // the sheet itself stays inside the scan and fades there
 
 /** What three equal trainings of the scout showed, and what we made of them. */
 function scoutStory({ scoutDecember, scoutSeed0, scoutSeed1 }) {
@@ -32,7 +33,7 @@ export function planScene({ json }) {
       {
         title: 'First, a scout.', caption: 'It reads the whole scan and marks everything that looks suspicious.',
         at: 'left', move: 4.5, sound: 'sweep', proof: ['plan'],
-        pose: (t) => ({ ...LUNGS, spots: 1, sheetY: TOP + (BOTTOM - TOP) * ramp(t, 2.6, 4.6), sheetYOn: 1 - ramp(t, 7.0, 0.8), sweep: TOP + (BOTTOM - TOP) * ramp(t, 2.6, 4.6), dist: 6.0, yaw: -0.42 + drift(t, 0.03), pitch: 0.08, px: 0.25 }),
+        pose: (t) => ({ ...LUNGS, spots: 1, sheetY: sheetAt(TOP + (BOTTOM - TOP) * ramp(t, 2.6, 4.6)), sheetYOn: 1 - ramp(t, 7.0, 0.8), sweep: TOP + (BOTTOM - TOP) * ramp(t, 2.6, 4.6), dist: 6.0, yaw: -0.42 + drift(t, 0.03), pitch: 0.08, px: 0.25 }),
         timing: { sheetY: [0, 0], sweep: [0, 0], sheetYOn: [0.01, 0.5], spots: [0, 0.1], nodule: [0, 1.5], lamp: [0, 1.5], aperture: [0, 1.5] },
         notes: 'This is the plan of the whole system, shown on our patient with real results. The scout is a U-Net. It must not miss anything, so it is allowed to mark too much.',
       },
@@ -134,7 +135,7 @@ function sweepScene({ json }) {
       {
         title: 'Now it reads the whole scan.', caption: `Slice by slice, with no list to help. On validation scans it reached ${val.nodules.found} of ${val.nodules.total} nodules.`,
         at: 'left', move: 3, stillAt: 11.5, sound: 'sweep', proof: ['overlap'],
-        pose: (t) => ({ ...LUNGS, spots: 1, sheetY: height(t), sheetYOn: 1.1 * (1 - ramp(t, 1.8 + LENGTH, 0.8)), sweep: height(t), dist: 5.9, yaw: 0.40 + drift(t, 0.025), pitch: 0.08, px: 0.27 }),
+        pose: (t) => ({ ...LUNGS, spots: 1, sheetY: sheetAt(height(t)), sheetYOn: 1.1 * (1 - ramp(t, 1.8 + LENGTH, 0.8)), sweep: height(t), dist: 5.9, yaw: 0.40 + drift(t, 0.025), pitch: 0.08, px: 0.27 }),
         timing: { sheetY: [0, 0], sweep: [0, 0], sheetYOn: [0, 0.8] },
         tags: (t) => [{ x: 0.05, y: 0.9, text: `<b>${passed(t)}</b> spots marked`, kind: 'tally light over', alpha: ramp(t, 1.6, 0.6) }],
         notes: `The light sheet shows the real slice it is reading. Every bracket is a real output for this patient, who belongs to the test set. It marks about ${val.fp_per_scan.toFixed(0)} wrong spots per scan. That sounds terrible, and it is on purpose: a nodule the scout misses is gone for good, a wrong spot can still be thrown out. If someone asks why some marks lie outside the lungs: the scout reads whole slices, and we never told it where the lungs are.`,

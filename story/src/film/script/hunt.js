@@ -24,6 +24,7 @@ export function huntScenes({ json }, { hero, sheetPoint }) {
           title: 'Here.', caption: `It is on ${scan.nodule_ball_slices} of the scan's ${scan.shape_irc[0]} slices.`,
           at: 'left', move: 3.2, sound: 'pass', proof: ['find'],
           pose: (t) => ({ film: 1, plate: 1, alone: 1, dist: 1.32 - drift(t, 0.004), fov: 32, tx: spot.x, ty: spot.y, tz: 0, px: 0.66 }),
+          timing: { flicker: [0, 0] }, // the tube is on by now; it stutters only once
           tags: (t) => [{ world: spot, text: '', kind: 'ring', alpha: ramp(t, 3, 0.6) }, { world: spot, text: width, kind: 'note', alpha: ramp(t, 3.5, 0.6) }],
           notes: 'Let them see how small and faint it is. It is easy to mistake for a vessel seen end-on. This nodule is our main character: the same one comes back in every chapter. We did not pick it by hand. A rule written before we saw any prediction chose it: from a fixed sample of scans, the nodule closest to the median size. Its scan belongs to the locked test set, so no network ever learned from it.',
         },

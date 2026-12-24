@@ -18,7 +18,8 @@ function landScene({ json }, { space }) {
         title: 'One slice, as a landscape.', caption: 'Height is density. The lungs are valleys, the ribs are peaks.',
         at: 'top', tone: 'dark', move: 7, wait: 3.2, sound: 'wind', proof: ['range'], grade: daylight,
         pose: (t) => ({ ...ground, dist: 2.5, yaw: 0.62 + drift(t, 0.016), pitch: 0.19, tx: 0.0, ty: base + 0.22, tz: 0.0, sunTurn: 52, py: -0.22 }),
-        timing: { vessels: [0, 1.6], haze: [0, 1.6], spots: [0, 0.7], drop: [0, 0], ring: [0, 0.7], sweep: [0, 0], land: [0.5, 1.6], day: [2.2, 3.4], rise: [2.6, 4], glow: [1.5, 2] },
+        // The marks fade before they are put away, and the slice appears once the lungs in front of it are gone.
+        timing: { vessels: [0, 1.6], haze: [0, 1.6], glow: [0, 1.6], spots: [0, 0.7], ring: [0, 0.7], drop: [0.8, 0], sweep: [0.8, 0], land: [1.3, 1.5], day: [2.5, 3.2], rise: [2.9, 3.8] },
         notes: 'This is the slice with our nodule. We took the density of every pixel and used it as height. Nothing is sculpted by hand. CT density is measured in Hounsfield units: air is about −1000 and water is 0. That is why the lungs, full of air, are deep valleys.',
       },
       {
@@ -49,9 +50,10 @@ function suspectScene({ json }) {
     beats: [
       {
         title: `${total.total} suspects.`, caption: 'The dataset lists every spot worth checking. These are the ones in our patient.',
-        at: 'left', move: 5, wait: 1.6, sound: 'lights', proof: ['match'],
+        at: 'left', move: 5, wait: 2.4, sound: 'lights', proof: ['match'],
         pose: (t) => ({ ...LUNGS, suspects: 1, dist: 5.0, yaw: 0.35 + drift(t, 0.03), pitch: 0.1, fov: 32, px: 0.26 }),
-        timing: { rise: [0, 2.2], day: [0, 2.4], land: [1.8, 1.2], clip: [0, 0], vessels: [2, 2.2], haze: [2, 2.2], suspects: [3, 3.4], glow: [1.6, 2] },
+        // The land sinks and goes dark first; its cut-off peaks return only when nobody can see them.
+        timing: { rise: [0, 2.2], day: [0, 2.4], land: [1.8, 1.2], clip: [3.1, 0], vessels: [2.9, 2.2], haze: [2.9, 2.2], glow: [2.9, 2], suspects: [3.6, 3.2] },
         notes: 'Each light is a real row of the file candidates_V2.csv for this scan, at its real position. The list was made by older detection programs. We use version 2 because it contains more of the true nodules than version 1.',
       },
       {

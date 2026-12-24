@@ -78,6 +78,7 @@ export function createUi({ root, beats, actions }) {
     const beat = beats[index];
     notes.innerHTML = `<p>${noteText || beat.notes || ''}</p><small>${index + 1} of ${beats.length}. Next: ${beats[index + 1] ? beats[index + 1].title : 'end'}</small>`;
     credits.textContent = beat.credits || '';
+    credits.classList.toggle('on', Boolean(beat.credits));
     bar.querySelector('[data-action="details"]').hidden = !(beat.proof && beat.proof.length);
     grid.querySelectorAll('button').forEach((button, i) => button.toggleAttribute('aria-current', i === index));
   }

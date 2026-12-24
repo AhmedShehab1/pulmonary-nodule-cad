@@ -193,6 +193,16 @@ body.idle {
   opacity: 0;
 }
 
+.tag.ghost {
+  animation: tag-leaves 0.45s ease-out forwards;
+}
+
+@keyframes tag-leaves {
+  to {
+    opacity: 0;
+  }
+}
+
 .tag.ring::before {
   content: '';
   position: absolute;
@@ -521,6 +531,13 @@ body.idle .bar {
   color: #9aa1a6;
   font-size: clamp(11px, min(0.92vw, 1.55vh), 17px);
   pointer-events: none;
+  opacity: 0;
+}
+
+/* The credits wait until the last picture has arrived. */
+.credits.on {
+  opacity: 1;
+  transition: opacity 1.4s 5s;
 }
 
 .toast {

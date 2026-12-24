@@ -37,9 +37,23 @@ export function createType(root) {
     block.classList.add('on');
   }
 
+  /** Labels of the moment that ends fade out where they stood. */
+  function releaseTags() {
+    tags.filter((tag) => Number(tag.style.opacity) > 0.02).forEach((tag) => {
+      const ghost = tag.cloneNode(true);
+      ghost.classList.add('ghost');
+      ghost.addEventListener('animationend', () => ghost.remove());
+      layer.append(ghost);
+      tag.style.opacity = 0;
+    });
+  }
+
   /** Swaps the words. Text that stays the same is left alone. */
   function show(beat, { delay = 350, instant = false } = {}) {
     clearTimeout(timer);
+    if (!instant) {
+      releaseTags();
+    }
     const same = beat.title === shown.title && beat.caption === shown.caption;
     if (same) {
       return;
