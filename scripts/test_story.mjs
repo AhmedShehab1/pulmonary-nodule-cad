@@ -118,6 +118,26 @@ test('headline numbers equal their source files', async () => {
   await page.context().close();
 });
 
+test('every beat still draws after the window changes size', async () => {
+  const errors = [];
+  const page = await openDeck(SIZES[4], errors);
+  const drawAll = () => page.evaluate(() => {
+    const { beats, still } = window.__film;
+    const gl = document.getElementById('stage').getContext('webgl2');
+    return beats.map((beat, i) => { still(i, 20); return gl.getError() && `${i + 1} ${beat.title}`; }).filter(Boolean);
+  });
+  assert.deepEqual(await drawAll(), []);
+  for (const [width, height] of [SIZES[0], SIZES[5]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction((w) => window.innerWidth === w, width);
+    // A scene without solid objects comes first: it only reads the depth that others draw into.
+    await page.evaluate(() => window.__film.still(4, 20));
+    assert.deepEqual(await drawAll(), [], `after resizing to ${width} x ${height}`);
+  }
+  assert.deepEqual(errors, []);
+  await page.context().close();
+});
+
 test('the film plays, opens a proof page and returns', async () => {
   const errors = [];
   const page = await openDeck(SIZES[0], errors, '');

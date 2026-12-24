@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createCamera } from '../camera.js';
-import { createTarget, floatTextureFromImage, texture3d, volumeFromAtlas } from '../gl.js';
+import { createTarget, floatTextureFromImage, resizeTarget, texture3d, volumeFromAtlas } from '../gl.js';
 import { skyUniforms } from '../glsl.js';
 import { LAMPS, MARCH } from '../march.js';
 import { createLand } from './land.js';
@@ -209,7 +209,7 @@ export function createChest(gpu, assets) {
 
   function resize(width, height) {
     size = { width, height };
-    targets.mesh.setSize(width, height);
+    resizeTarget(targets.mesh, width, height);
     targets.out.setSize(width, height);
     targets.march.setSize(Math.round(width * MARCH_SCALE), Math.round(height * MARCH_SCALE));
   }

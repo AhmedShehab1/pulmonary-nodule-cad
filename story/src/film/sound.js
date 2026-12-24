@@ -140,22 +140,22 @@ export function createSound() {
     },
     sweep() {
       tone(180, 1.4, { level: 0.03, attack: 1, hold: 5, release: 2 }, { type: 'triangle', slide: 0.6 });
-      setTimeout(() => chime(26, 6.5, 1200, 0.010), 1800);
+      setTimeout(() => chime(26, 6.5, 1200, 0.024), 1800);
     },
-    drop: () => chime(30, 4.2, 420, 0.018),
+    drop: () => chime(30, 4.2, 420, 0.034),
     wind: () => air(1.4, { level: 0.08, attack: 3, hold: 2, release: 5 }, { from: 420, to: 520, q: 0.5 }),
     level() {
       air(1.4, { level: 0.14, attack: 0.8, hold: 1.6, release: 1.4 }, { from: 120, to: 90, q: 0.5, type: 'lowpass' });
       tone(48, 4.2, { level: 0.2, attack: 0.02, release: 1.6 });
     },
-    lights: () => chime(34, 3.6, 880, 0.012),
+    lights: () => chime(34, 3.6, 880, 0.026),
     warm: () => chord([196, 246.9, 293.7, 392], 0.3, 0.032),
     laser: () => [1.2, 2.2, 3.2].forEach((at, i) => tone(330 * (1 + i * 0.25), at, { level: 0.03, attack: 0.05, release: 1.6 }, { type: 'triangle' })),
-    tick: () => [0.7, 1.2, 1.7].forEach((at) => tone(1400, at, { level: 0.03, attack: 0.002, release: 0.12 })),
-    leaf: () => { for (let i = 0; i < 28; i++) air(2.6 + i * 0.27, { level: 0.022, attack: 0.004, release: 0.06 }, { from: 2600 + (i % 4) * 300, q: 1.4 }); },
+    tick: () => [0.7, 1.2, 1.7].forEach((at) => tone(1400, at, { level: 0.055, attack: 0.002, release: 0.12 })),
+    leaf: () => { for (let i = 0; i < 28; i++) air(2.6 + i * 0.27, { level: 0.05, attack: 0.004, release: 0.06 }, { from: 2600 + (i % 4) * 300, q: 1.4 }); },
     race() {
-      for (let i = 0; i < 24; i++) tone(300, 1.6 + i * 0.341, { level: 0.022, attack: 0.003, release: 0.09 }, { type: 'triangle' });
-      air(1.6, { level: 0.07, attack: 0.05, release: 0.5 }, { from: 1800, to: 5200 });
+      for (let i = 0; i < 24; i++) tone(300, 3.4 + i * 0.341, { level: 0.045, attack: 0.003, release: 0.09 }, { type: 'triangle' });
+      air(3.4, { level: 0.09, attack: 0.05, release: 0.5 }, { from: 1800, to: 5200 });
     },
     hall: () => chord([73.4, 110, 146.8], 0.2, 0.05, 6),
     gate() {
@@ -170,18 +170,18 @@ export function createSound() {
     },
     corridor() {
       tone(82.4, 0.4, { level: 0.08, attack: 2, hold: 4, release: 5 }, { type: 'triangle' });
-      setTimeout(() => chime(40, 8, 660, 0.007), 1500);
+      setTimeout(() => chime(40, 8, 660, 0.017), 1500);
     },
     verdict: () => chord([130.8, 196, 261.6, 329.6, 392], 1.6, 0.04, 6),
     off: () => tone(98, 0.2, { level: 0.12, attack: 0.01, release: 2.2 }, { slide: 0.5 }),
-    shuffle: () => { for (let i = 0; i < 30; i++) air(0.5 + Math.random() * 3.4, { level: 0.03, attack: 0.004, release: 0.08 }, { from: 1200 + Math.random() * 2200, q: 1.2 }); },
+    shuffle: () => { for (let i = 0; i < 30; i++) air(0.5 + Math.random() * 3.4, { level: 0.055, attack: 0.004, release: 0.08 }, { from: 1200 + Math.random() * 2200, q: 1.2 }); },
     sea: () => [0, 4, 8].forEach((at) => air(at, { level: 0.07, attack: 2.2, release: 3 }, { from: 380, to: 900, q: 0.4 })),
     tide() {
       air(0.6, { level: 0.11, attack: 4, release: 3 }, { from: 240, to: 760, q: 0.4 });
       air(7.4, { level: 0.08, attack: 1.6, release: 4 }, { from: 760, to: 260, q: 0.4 });
     },
-    out: () => { for (let i = 0; i < 26; i++) tone(700 - i * 14, 2 + i * 0.13, { level: 0.014, attack: 0.004, release: 0.5 }); },
-    glass: () => [1568, 2349, 3136].forEach((f, i) => tone(f, 1 + i * 0.09, { level: 0.02, attack: 0.004, release: 2.4 })),
+    out: () => { for (let i = 0; i < 26; i++) tone(700 - i * 14, 2 + i * 0.13, { level: 0.032, attack: 0.004, release: 0.5 }); },
+    glass: () => [1568, 2349, 3136].forEach((f, i) => tone(f, 1 + i * 0.09, { level: 0.034, attack: 0.004, release: 2.4 })),
     home() {
       air(0, { level: 0.09, attack: 1.6, release: 3 }, { from: 1200, to: 240 });
       chord([130.8, 196, 261.6, 329.6, 523.3], 5.6, 0.045, 7);

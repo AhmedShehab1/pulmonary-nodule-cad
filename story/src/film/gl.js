@@ -40,7 +40,7 @@ export function createPasses(renderer) {
 
   // Two sets are on screen at most (during a transition), so all sets share two groups of targets.
   const slots = [0, 1].map(() => ({ mesh: createTarget({ depth: true }), distance: createTarget() }));
-  const resizeSlots = (width, height) => slots.forEach((slot) => Object.values(slot).forEach((target) => target.setSize(width, height)));
+  const resizeSlots = (width, height) => slots.forEach((slot) => Object.values(slot).forEach((target) => resizeTarget(target, width, height)));
   return { pass, slots, resizeSlots };
 }
 
@@ -59,6 +59,18 @@ export function createTarget({ count = 1, depth = false } = {}) {
     target.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType);
   }
   return target;
+}
+
+/**
+ * Resizes a target together with its depth. A pass may read the depth before anything is drawn
+ * into the target again; three.js would then create it at the old size and the target could no
+ * longer be drawn into.
+ */
+export function resizeTarget(target, width, height) {
+  target.setSize(width, height);
+  if (target.depthTexture) {
+    Object.assign(target.depthTexture.image, { width, height });
+  }
 }
 
 function readPixels(image) {
