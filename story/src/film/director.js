@@ -2,31 +2,14 @@ import * as THREE from 'three';
 import { blend, clamp01 } from './blend.js';
 import { createPasses } from './gl.js';
 import { createPost } from './post.js';
+import { createQuality } from './quality.js';
 
 export const GRADE = Object.freeze({
   bloom: 0.075, exposure: 1, contrast: 1.34, saturation: 1.26, vignette: 0.42, grain: 0.032, black: 0, warmth: 0,
 });
 const REST = 60; // seconds after which every scene has settled
-const MIN_SCALE = 0.55;
 const MAX_PIXELS = 2.7e6;
 const KINDS = { cross: 0, push: 1, black: 2, light: 3 };
-
-/** Lowers the resolution when frames stay slow, so weaker machines still move smoothly. */
-function createQuality(onChange) {
-  let scale = 1;
-  let slow = 0;
-  return {
-    scale: () => scale,
-    watch(ms) {
-      slow = ms > 21 ? slow + 1 : Math.max(0, slow - 0.5);
-      if (slow > 24 && scale > MIN_SCALE) {
-        scale = Math.max(MIN_SCALE, scale * 0.86);
-        slow = 0;
-        onChange();
-      }
-    },
-  };
-}
 
 /**
  * Plays a list of beats. Beats that share a set are one continuous camera move; between sets
@@ -136,12 +119,17 @@ export function createDirector({ canvas, beats, makeSet, isReduced }) {
   }
 
   let last = 0;
+  let seen = null;
+  /** Draws the present moment, or leaves the last picture standing while the display is timed. */
   function frame(stamp) {
-    if (last) quality.watch(stamp - last);
+    const draw = !last || quality.watch(stamp - last);
     last = stamp;
-    const t = isReduced() ? REST : (performance.now() - now.start) / 1000;
-    show(now.index, t, now.from, before);
-    return { t, project: live.set.project, pose: live.values.pose };
+    if (draw || !seen) {
+      const t = isReduced() ? REST : (performance.now() - now.start) / 1000;
+      show(now.index, t, now.from, before);
+      seen = { t, project: live.set.project, pose: live.values.pose };
+    }
+    return seen;
   }
 
   resize();
@@ -149,7 +137,6 @@ export function createDirector({ canvas, beats, makeSet, isReduced }) {
   return {
     go,
     frame,
-    pause: () => { last = 0; },
     /** Draws a beat once, unseen, so its shaders and textures are ready when it is needed. */
     prepare(index) {
       const { color, values } = draw(0, index, REST, valuesAt(index, REST, null));

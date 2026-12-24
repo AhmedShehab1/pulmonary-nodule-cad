@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createQuality } from '../story/src/film/quality.js';
 import { importPlaywright } from './playwright_loader.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,6 +65,32 @@ function inspectProof(id) {
   proof.close();
   return report;
 }
+
+/** Plays `seconds` on a display that refreshes every `display` ms while a full picture takes `full` ms to draw. */
+function play({ display, full, seconds }) {
+  const quality = createQuality(() => {});
+  let [drawing, unseen] = [true, 0];
+  for (let clock = 0; clock < seconds * 1000;) {
+    const cost = drawing ? full * quality.scale() ** 2 : 0;
+    const ms = display * Math.max(1, Math.ceil(cost / display));
+    drawing = quality.watch(ms);
+    unseen += drawing ? 0 : ms;
+    clock += ms;
+  }
+  return { scale: quality.scale(), unseen };
+}
+
+test('a slow computer gets a lower resolution', () => {
+  assert.ok(play({ display: 16.7, full: 40, seconds: 20 }).scale < 0.7);
+  assert.ok(play({ display: 33.3, full: 90, seconds: 30 }).scale < 0.7, 'also on a 30 Hz display');
+});
+
+test('a 30 Hz projector and a fast computer keep the full resolution', () => {
+  const projector = play({ display: 33.3, full: 9, seconds: 60 });
+  assert.equal(projector.scale, 1);
+  assert.ok(projector.unseen < 400, `the picture stood still for ${projector.unseen} ms`);
+  [6.9, 8.3, 16.7].forEach((display) => assert.deepEqual(play({ display, full: 5, seconds: 20 }), { scale: 1, unseen: 0 }));
+});
 
 for (const size of SIZES) {
   test(`every beat and proof page is clean at ${size.join(' x ')}`, async () => {
